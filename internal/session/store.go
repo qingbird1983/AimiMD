@@ -13,6 +13,7 @@ const (
 
 	SettingsKey = "aimimd.settings.v1"
 	SessionKey  = "aimimd.session.v1"
+	WindowKey   = "aimimd.window.v1"
 
 	maxRecentWorkspaces = 10
 	maxDocStates        = 100
@@ -38,23 +39,54 @@ const (
 
 // Settings holds user-configurable application preferences.
 type Settings struct {
-	Version           int       `json:"version"`
-	Theme             ThemeMode `json:"theme"`
-	Language          string    `json:"language"`
-	ViewMode          ViewMode  `json:"viewMode"`
-	PageWidth         int       `json:"pageWidth"`         // 0 means full width; default 720
-	FontSize          int       `json:"fontSize"`          // reading font size in pt; default 15
-	LineHeight        float64   `json:"lineHeight"`        // line height multiplier; default 1.85 (~28pt at 15pt)
-	ShowOutline       bool      `json:"showOutline"`       // left outline drawer in document view
-	ShowSidebar       bool      `json:"showSidebar"`       // left workspace sidebar
-		SidebarWidth             float64   `json:"sidebarWidth"`             // default 240
-		SidebarMaterial          bool      `json:"sidebarMaterial"`          // frosted glass / acrylic window material
-		SidebarGlassTransparency int       `json:"sidebarGlassTransparency"` // 0 (opaque) .. 100 (most transparent); default 35
-		EditorLineNumbers        bool      `json:"editorLineNumbers"`        // default false
-	EditorSoftWrap    bool      `json:"editorSoftWrap"`    // default true
-	EditorFontSize    int       `json:"editorFontSize"`    // default 14
-	AutoSave          bool      `json:"autoSave"`          // default true
-	AutoSaveDelayMs   int       `json:"autoSaveDelayMs"`   // default 1000
+	Version                  int       `json:"version"`
+	Theme                    ThemeMode `json:"theme"`
+	Language                 string    `json:"language"`
+	ViewMode                 ViewMode  `json:"viewMode"`
+	PageWidth                int       `json:"pageWidth"`                // 0 means full width; default 720
+	FontSize                 int       `json:"fontSize"`                 // reading font size in pt; default 15
+	LineHeight               float64   `json:"lineHeight"`               // line height multiplier; default 1.85 (~28pt at 15pt)
+	ShowOutline              bool      `json:"showOutline"`              // left outline drawer in document view
+	ShowSidebar              bool      `json:"showSidebar"`              // left workspace sidebar
+	SidebarWidth             float64   `json:"sidebarWidth"`             // default 240
+	SidebarMaterial          bool      `json:"sidebarMaterial"`          // frosted glass / acrylic window material
+	SidebarGlassTransparency int       `json:"sidebarGlassTransparency"` // 0 (opaque) .. 100 (most transparent); default 35
+	WorkspaceRoots           []string  `json:"workspaceRoots"`           // folders shown as top-level project trees
+	EditorLineNumbers        bool      `json:"editorLineNumbers"`        // default false
+	EditorSoftWrap           bool      `json:"editorSoftWrap"`           // default true
+	EditorFontSize           int       `json:"editorFontSize"`           // default 14
+	AutoSave                 bool      `json:"autoSave"`                 // default true
+	AutoSaveDelayMs          int       `json:"autoSaveDelayMs"`          // default 1000
+}
+
+// WindowState remembers the last window frame and maximized state.
+type WindowState struct {
+	X         int  `json:"x"`
+	Y         int  `json:"y"`
+	Width     int  `json:"width"`
+	Height    int  `json:"height"`
+	Maximized bool `json:"maximized"`
+}
+
+// DecodeWindow parses a stored window state, falling back to zero.
+func DecodeWindow(raw string) WindowState {
+	var w WindowState
+	if strings.TrimSpace(raw) == "" {
+		return w
+	}
+	if err := json.Unmarshal([]byte(raw), &w); err != nil {
+		return WindowState{}
+	}
+	return w
+}
+
+// EncodeWindow serializes a window state.
+func EncodeWindow(w WindowState) (string, error) {
+	b, err := json.Marshal(w)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
 
 // DocPosition remembers where the user left off in a document.
@@ -79,23 +111,24 @@ type Session struct {
 // DefaultSettings returns Quiet.md-aligned initial defaults.
 func DefaultSettings() Settings {
 	return Settings{
-		Version:           SchemaVersion,
-		Theme:             ThemeSystem,
-		Language:          "zh-Hans",
-		ViewMode:          ViewRead,
-		PageWidth:         720,
-		FontSize:          15,
-		LineHeight:        1.85,
-		ShowOutline:       true,
-		ShowSidebar:       true,
-			SidebarWidth:             240,
-			SidebarMaterial:          true,
-			SidebarGlassTransparency: 35,
-			EditorLineNumbers:        false,
-		EditorSoftWrap:    true,
-		EditorFontSize:    14,
-		AutoSave:          true,
-		AutoSaveDelayMs:   1000,
+		Version:                  SchemaVersion,
+		Theme:                    ThemeSystem,
+		Language:                 "zh-Hans",
+		ViewMode:                 ViewRead,
+		PageWidth:                720,
+		FontSize:                 15,
+		LineHeight:               1.85,
+		ShowOutline:              true,
+		ShowSidebar:              true,
+		SidebarWidth:             260,
+		SidebarMaterial:          true,
+		SidebarGlassTransparency: 35,
+		WorkspaceRoots:           nil,
+		EditorLineNumbers:        false,
+		EditorSoftWrap:           true,
+		EditorFontSize:           14,
+		AutoSave:                 true,
+		AutoSaveDelayMs:          1000,
 	}
 }
 
@@ -125,15 +158,15 @@ func (s *Settings) Normalize() {
 	if s.LineHeight < 1.2 || s.LineHeight > 2.6 {
 		s.LineHeight = def.LineHeight
 	}
-		if s.SidebarWidth < 180 || s.SidebarWidth > 420 {
-			s.SidebarWidth = def.SidebarWidth
-		}
-		if s.SidebarGlassTransparency < 0 {
-			s.SidebarGlassTransparency = 0
-		} else if s.SidebarGlassTransparency > 100 {
-			s.SidebarGlassTransparency = 100
-		}
-		if s.EditorFontSize < 11 || s.EditorFontSize > 24 {
+	if s.SidebarWidth < 220 || s.SidebarWidth > 420 {
+		s.SidebarWidth = def.SidebarWidth
+	}
+	if s.SidebarGlassTransparency < 0 {
+		s.SidebarGlassTransparency = 0
+	} else if s.SidebarGlassTransparency > 100 {
+		s.SidebarGlassTransparency = 100
+	}
+	if s.EditorFontSize < 11 || s.EditorFontSize > 24 {
 		s.EditorFontSize = def.EditorFontSize
 	}
 	if s.AutoSaveDelayMs < 300 || s.AutoSaveDelayMs > 10000 {

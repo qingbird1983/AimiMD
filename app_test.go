@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"aimimd/internal/document"
+	"aimimd/internal/markdown"
 	"aimimd/internal/session"
 	appui "aimimd/ui"
 )
@@ -74,31 +76,31 @@ func TestTwoPaneShellSidebarToggleAndSettingsLayout(t *testing.T) {
 	if rightGap := root.Size.Width - (pane.Origin.X + pane.Size.Width); rightGap != 0 {
 		t.Errorf("main content pane right gap = %v, want 0", rightGap)
 	}
-		if bottomGap := root.Size.Height - (pane.Origin.Y + pane.Size.Height); bottomGap != 0 {
-			t.Errorf("main content pane bottom gap = %v, want 0", bottomGap)
-		}
+	if bottomGap := root.Size.Height - (pane.Origin.Y + pane.Size.Height); bottomGap != 0 {
+		t.Errorf("main content pane bottom gap = %v, want 0", bottomGap)
+	}
 
-		// Custom window control buttons align on the exact same vertical center as toolbar icons.
-		assertWindowControlsAligned := func(label string) {
-			t.Helper()
-			minB := app.Find("id:win-minimize-btn").Bounds()
-			maxB := app.Find("id:win-maximize-btn").Bounds()
-			clsB := app.Find("id:win-close-btn").Bounds()
-			if minB.Size.Width != 32 || minB.Size.Height != 32 ||
-				maxB.Size.Width != 32 || maxB.Size.Height != 32 ||
-				clsB.Size.Width != 32 || clsB.Size.Height != 32 {
-				t.Errorf("%s: window control sizes = min(%v) max(%v) close(%v), want 32x32", label, minB.Size, maxB.Size, clsB.Size)
-			}
-			minCY := minB.Origin.Y + minB.Size.Height/2
-			maxCY := maxB.Origin.Y + maxB.Size.Height/2
-			clsCY := clsB.Origin.Y + clsB.Size.Height/2
-			if minCY != maxCY || maxCY != clsCY {
-				t.Errorf("%s: window control center Y mismatch: min=%v max=%v close=%v", label, minCY, maxCY, clsCY)
-			}
+	// Custom window control buttons align on the exact same vertical center as toolbar icons.
+	assertWindowControlsAligned := func(label string) {
+		t.Helper()
+		minB := app.Find("id:win-minimize-btn").Bounds()
+		maxB := app.Find("id:win-maximize-btn").Bounds()
+		clsB := app.Find("id:win-close-btn").Bounds()
+		if minB.Size.Width != 32 || minB.Size.Height != 32 ||
+			maxB.Size.Width != 32 || maxB.Size.Height != 32 ||
+			clsB.Size.Width != 32 || clsB.Size.Height != 32 {
+			t.Errorf("%s: window control sizes = min(%v) max(%v) close(%v), want 32x32", label, minB.Size, maxB.Size, clsB.Size)
 		}
-		assertWindowControlsAligned("main")
+		minCY := minB.Origin.Y + minB.Size.Height/2
+		maxCY := maxB.Origin.Y + maxB.Size.Height/2
+		clsCY := clsB.Origin.Y + clsB.Size.Height/2
+		if minCY != maxCY || maxCY != clsCY {
+			t.Errorf("%s: window control center Y mismatch: min=%v max=%v close=%v", label, minCY, maxCY, clsCY)
+		}
+	}
+	assertWindowControlsAligned("main")
 
-		// 2. Collapsing sidebar expands content pane full-width and exposes re-open toggle.
+	// 2. Collapsing sidebar expands content pane full-width and exposes re-open toggle.
 	app.Press("id:sidebar-toggle-btn")
 	app.WaitFor("id:sidebar-toggle-collapsed-btn", time.Second)
 	collapsed := app.Find("id:content").Bounds()
@@ -122,110 +124,110 @@ func TestTwoPaneShellSidebarToggleAndSettingsLayout(t *testing.T) {
 	if rightGap := root.Size.Width - (settingsPane.Origin.X + settingsPane.Size.Width); rightGap != 0 {
 		t.Errorf("settings detail pane right gap = %v, want 0", rightGap)
 	}
-		if bottomGap := root.Size.Height - (settingsPane.Origin.Y + settingsPane.Size.Height); bottomGap != 0 {
-			t.Errorf("settings detail pane bottom gap = %v, want 0", bottomGap)
+	if bottomGap := root.Size.Height - (settingsPane.Origin.Y + settingsPane.Size.Height); bottomGap != 0 {
+		t.Errorf("settings detail pane bottom gap = %v, want 0", bottomGap)
+	}
+	assertWindowControlsAligned("settings")
+
+	// Switching category and filtering settings work inside the new layout.
+	app.Press("id:settings-nav-reading")
+	app.Find("id:set-reading-fontsize")
+	settled(app, func() { st.SettingsQuery.Set("Acrylic") })
+	app.Find("id:set-material")
+
+	// Back button returns to Welcome view.
+	app.Press("id:settings-back-btn")
+	app.Find("id:welcome-view")
+}
+
+func TestSettingsCenteringAndDropdownPlacement(t *testing.T) {
+	st, app := startDesktopApp(t, nil)
+
+	app.Press("id:settings-btn")
+	app.Find("id:settings-view")
+
+	assertCentered := func(label string, expectOuterMargin bool) {
+		t.Helper()
+		surf := app.Find("id:settings-surface").Bounds()
+		col := app.Find("id:settings-detail-column").Bounds()
+		leftGap := col.Origin.X - surf.Origin.X
+		rightGap := (surf.Origin.X + surf.Size.Width) - (col.Origin.X + col.Size.Width)
+		if math.Abs(float64(leftGap-rightGap)) > 1.5 {
+			t.Errorf("%s: settings detail column not horizontally centered: leftGap=%v rightGap=%v (surf=%+v col=%+v)",
+				label, leftGap, rightGap, surf, col)
 		}
-		assertWindowControlsAligned("settings")
-
-		// Switching category and filtering settings work inside the new layout.
-		app.Press("id:settings-nav-reading")
-		app.Find("id:set-reading-fontsize")
-		settled(app, func() { st.SettingsQuery.Set("Acrylic") })
-		app.Find("id:set-material")
-
-		// Back button returns to Welcome view.
-		app.Press("id:settings-back-btn")
-		app.Find("id:welcome-view")
+		if expectOuterMargin && leftGap < 50 {
+			t.Errorf("%s: expected outer centering margin > 50pt, got leftGap=%v", label, leftGap)
+		}
 	}
 
-	func TestSettingsCenteringAndDropdownPlacement(t *testing.T) {
-		st, app := startDesktopApp(t, nil)
+	// Centered at initial desktop width (1280), wider window (1600), and narrower window (820).
+	assertCentered("1280x820", true)
+	app.Resize(1600, 820)
+	app.Settle()
+	assertCentered("1600x820", true)
+	app.Resize(820, 620)
+	app.Settle()
+	assertCentered("820x620", false)
+	app.Resize(1280, 820)
+	app.Settle()
+	assertCentered("restored 1280x820", true)
 
-		app.Press("id:settings-btn")
-		app.Find("id:settings-view")
-
-		assertCentered := func(label string, expectOuterMargin bool) {
-			t.Helper()
-			surf := app.Find("id:settings-surface").Bounds()
-			col := app.Find("id:settings-detail-column").Bounds()
-			leftGap := col.Origin.X - surf.Origin.X
-			rightGap := (surf.Origin.X + surf.Size.Width) - (col.Origin.X + col.Size.Width)
-			if math.Abs(float64(leftGap-rightGap)) > 1.5 {
-				t.Errorf("%s: settings detail column not horizontally centered: leftGap=%v rightGap=%v (surf=%+v col=%+v)",
-					label, leftGap, rightGap, surf, col)
-			}
-			if expectOuterMargin && leftGap < 50 {
-				t.Errorf("%s: expected outer centering margin > 50pt, got leftGap=%v", label, leftGap)
-			}
-		}
-
-		// Centered at initial desktop width (1280), wider window (1600), and narrower window (820).
-		assertCentered("1280x820", true)
-		app.Resize(1600, 820)
-		app.Settle()
-		assertCentered("1600x820", true)
-		app.Resize(820, 620)
-		app.Settle()
-		assertCentered("820x620", false)
-		app.Resize(1280, 820)
-		app.Settle()
-		assertCentered("restored 1280x820", true)
-
-		// Appearance frosted-glass transparency slider exists and updates live (no frostiness slider).
-		app.Press("id:settings-nav-appearance")
-		app.Find("id:set-glass-transparency")
-		if app.Exists("id:set-glass-frost") {
-			t.Errorf("removed glass frostiness slider should not render")
-		}
-		app.Find("id:settings-appearance-glass-transparency >> text:35%")
-		settled(app, func() {
-			st.UpdateSettingsLive(func(s *session.Settings) {
-				s.SidebarGlassTransparency = 20
-			})
+	// Appearance frosted-glass transparency slider exists and updates live (no frostiness slider).
+	app.Press("id:settings-nav-appearance")
+	app.Find("id:set-glass-transparency")
+	if app.Exists("id:set-glass-frost") {
+		t.Errorf("removed glass frostiness slider should not render")
+	}
+	app.Find("id:settings-appearance-glass-transparency >> text:35%")
+	settled(app, func() {
+		st.UpdateSettingsLive(func(s *session.Settings) {
+			s.SidebarGlassTransparency = 20
 		})
-		app.Find("id:settings-appearance-glass-transparency >> text:20%")
-		app.Advance(200 * time.Millisecond)
-		app.Settle()
+	})
+	app.Find("id:settings-appearance-glass-transparency >> text:20%")
+	app.Advance(200 * time.Millisecond)
+	app.Settle()
 
-		// Open reading width dropdown, verify it opens strictly below the trigger and has 2pt row gaps.
-		app.Press("id:settings-nav-reading")
-		app.Find("id:set-reading-width")
-		app.Press("id:set-reading-width")
-		app.Advance(200 * time.Millisecond)
-		app.Settle()
+	// Open reading width dropdown, verify it opens strictly below the trigger and has 2pt row gaps.
+	app.Press("id:settings-nav-reading")
+	app.Find("id:set-reading-width")
+	app.Press("id:set-reading-width")
+	app.Advance(200 * time.Millisecond)
+	app.Settle()
 
-		trigger := app.Find("id:set-reading-width").Bounds()
-		popup := app.Find("id:set-reading-width-popup").Bounds()
-		if popup.Origin.Y < trigger.Origin.Y+trigger.Size.Height {
-			t.Errorf("dropdown popup overlaps trigger: trigger bottom=%v, popup top=%v",
-				trigger.Origin.Y+trigger.Size.Height, popup.Origin.Y)
-		}
-
-		opt0 := app.Find("id:set-reading-width-0").Bounds()
-		opt1 := app.Find("id:set-reading-width-1").Bounds()
-		rowGap := opt1.Origin.Y - (opt0.Origin.Y + opt0.Size.Height)
-		if rowGap < 1 || rowGap > 3 {
-			t.Errorf("dropdown option row gap = %v, want 1..2pt", rowGap)
-		}
-
-		// Choose the 3rd option (Wide 880), then reopen to verify it still expands below the trigger.
-		app.Press("id:set-reading-width-2")
-		app.Settle()
-		if got := st.Settings.GetUntracked().PageWidth; got != 880 {
-			t.Fatalf("PageWidth after selecting option 2 = %d, want 880", got)
-		}
-		app.WaitForGone("id:set-reading-width-popup", time.Second)
-
-		app.Press("id:set-reading-width")
-		app.Advance(200 * time.Millisecond)
-		app.Settle()
-		trigger2 := app.Find("id:set-reading-width").Bounds()
-		popup2 := app.Find("id:set-reading-width-popup").Bounds()
-		if popup2.Origin.Y < trigger2.Origin.Y+trigger2.Size.Height {
-			t.Errorf("reopened dropdown popup overlaps trigger: trigger bottom=%v, popup top=%v",
-				trigger2.Origin.Y+trigger2.Size.Height, popup2.Origin.Y)
-		}
+	trigger := app.Find("id:set-reading-width").Bounds()
+	popup := app.Find("id:set-reading-width-popup").Bounds()
+	if popup.Origin.Y < trigger.Origin.Y+trigger.Size.Height {
+		t.Errorf("dropdown popup overlaps trigger: trigger bottom=%v, popup top=%v",
+			trigger.Origin.Y+trigger.Size.Height, popup.Origin.Y)
 	}
+
+	opt0 := app.Find("id:set-reading-width-0").Bounds()
+	opt1 := app.Find("id:set-reading-width-1").Bounds()
+	rowGap := opt1.Origin.Y - (opt0.Origin.Y + opt0.Size.Height)
+	if rowGap < 1 || rowGap > 3 {
+		t.Errorf("dropdown option row gap = %v, want 1..2pt", rowGap)
+	}
+
+	// Choose the 3rd option (Wide 880), then reopen to verify it still expands below the trigger.
+	app.Press("id:set-reading-width-2")
+	app.Settle()
+	if got := st.Settings.GetUntracked().PageWidth; got != 880 {
+		t.Fatalf("PageWidth after selecting option 2 = %d, want 880", got)
+	}
+	app.WaitForGone("id:set-reading-width-popup", time.Second)
+
+	app.Press("id:set-reading-width")
+	app.Advance(200 * time.Millisecond)
+	app.Settle()
+	trigger2 := app.Find("id:set-reading-width").Bounds()
+	popup2 := app.Find("id:set-reading-width-popup").Bounds()
+	if popup2.Origin.Y < trigger2.Origin.Y+trigger2.Size.Height {
+		t.Errorf("reopened dropdown popup overlaps trigger: trigger bottom=%v, popup top=%v",
+			trigger2.Origin.Y+trigger2.Size.Height, popup2.Origin.Y)
+	}
+}
 
 func TestWorkspaceLibraryCardGridAndBreadcrumbs(t *testing.T) {
 	// Build a realistic workspace with 20+ Markdown files and subfolders (A1).
@@ -253,9 +255,10 @@ func TestWorkspaceLibraryCardGridAndBreadcrumbs(t *testing.T) {
 
 	// Open workspace -> lands on Quiet.md library card grid, matching sidebar tree.
 	settled(app, func() { st.OpenWorkspace(wsDir) })
+	settled(app, func() { st.ToggleDir(wsDir) })
 	app.Find("id:library-view")
 	app.Find("id:library-grid")
-	app.Find("id:sidebar-tree >> text:guides")
+	app.Find("id:sidebar-tree-wrap >> text:guides")
 	app.Find("id:library-grid >> text:guides")
 
 	// Enter subfolder -> breadcrumb updates, then open a document inside it.
@@ -484,6 +487,103 @@ func TestSettingsAndSessionRestoreAcrossLaunches(t *testing.T) {
 	app.Find("text:Settings")
 }
 
+func TestReadingSyntaxFixture(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	fixtureDir := filepath.Join(filepath.Dir(thisFile), "docs", "fixtures")
+	raw, err := os.ReadFile(filepath.Join(fixtureDir, "reading-syntax.md"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	icon, err := os.ReadFile(filepath.Join(fixtureDir, "Icon.png"))
+	if err != nil {
+		t.Fatalf("read icon: %v", err)
+	}
+
+	wsDir := t.TempDir()
+	docPath := filepath.Join(wsDir, "reading-syntax.md")
+	if err := os.WriteFile(docPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wsDir, "Icon.png"), icon, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, app := startDesktopApp(t, nil)
+	settled(app, func() {
+		st.OpenWorkspace(wsDir)
+		st.OpenDocument(docPath)
+	})
+	app.Advance(300 * time.Millisecond)
+	app.Settle()
+
+	idx := st.DocIndex.GetUntracked()
+	if len(idx.Footnotes) != 2 {
+		t.Fatalf("footnotes = %d, want 2: %+v", len(idx.Footnotes), idx.Footnotes)
+	}
+	if idx.Footnotes[0].Number != 1 || idx.Footnotes[0].Source == "" {
+		t.Errorf("footnote[0] = %+v", idx.Footnotes[0])
+	}
+
+	var frontmatter, mathBlock, diagram, quote bool
+	for _, b := range idx.Blocks {
+		if b.Kind == markdown.KindFrontmatter {
+			frontmatter = true
+		}
+		if b.Kind == markdown.KindCode && strings.Contains(b.Source, "```mermaid") {
+			diagram = true
+		}
+		if strings.Contains(b.Source, "$$") {
+			mathBlock = true
+		}
+		if b.Kind == markdown.KindQuote {
+			quote = true
+		}
+	}
+	if !frontmatter {
+		t.Error("frontmatter block missing")
+	}
+	if !mathBlock {
+		t.Error("math block missing")
+	}
+	if !diagram {
+		t.Error("mermaid block missing")
+	}
+	if !quote {
+		t.Error("quote block missing")
+	}
+
+	app.Find("id:doc-preview")
+	app.Screenshot("06-reading-syntax-light")
+
+	for _, anchor := range []string{"数学公式", "Mermaid 图表", "链接与图片"} {
+		name := markdown.Slug(anchor)
+		settled(app, func() { st.HandleLink("#" + name) })
+		app.Advance(300 * time.Millisecond)
+		app.Settle()
+		app.Screenshot("06-" + name + "-light")
+	}
+
+	settled(app, func() { st.HandleLink("#锚点-a短章节") })
+	app.Settle()
+	if st.CursorLine.GetUntracked() == 0 {
+		t.Error("anchor jump did not move the caret")
+	}
+
+	settled(app, func() { st.HandleLink("#fn-1") })
+	app.Advance(150 * time.Millisecond)
+	app.Settle()
+	if got := st.TopBlock.GetUntracked(); got < len(idx.Blocks)*2/3 {
+		t.Errorf("footnote jump TopBlock = %d, want near the end (%d blocks)", got, len(idx.Blocks))
+	}
+
+	settled(app, func() {
+		st.UpdateSettings(func(s *session.Settings) { s.Theme = session.ThemeDark })
+	})
+	app.Advance(200 * time.Millisecond)
+	app.Settle()
+	app.Screenshot("06-reading-syntax-dark")
+}
+
 func TestVisualSnapshots(t *testing.T) {
 	wsDir := t.TempDir()
 	guidesDir := filepath.Join(wsDir, "guides")
@@ -556,33 +656,33 @@ func TestVisualSnapshots(t *testing.T) {
 	app.Settle()
 	app.Screenshot("03-document-split-light")
 
-		// 4. Full-screen Settings page (light) + appearance sliders + reading dropdown expanded.
-		settled(app, func() {
-			st.CloseFind()
-			st.OpenSettings()
-		})
-		app.Advance(150 * time.Millisecond)
-		app.Settle()
-		app.Screenshot("04-settings-light")
+	// 4. Full-screen Settings page (light) + appearance sliders + reading dropdown expanded.
+	settled(app, func() {
+		st.CloseFind()
+		st.OpenSettings()
+	})
+	app.Advance(150 * time.Millisecond)
+	app.Settle()
+	app.Screenshot("04-settings-light")
 
-		app.Press("id:settings-nav-appearance")
-		app.Advance(150 * time.Millisecond)
-		app.Settle()
-		app.Screenshot("04c-settings-appearance-light")
+	app.Press("id:settings-nav-appearance")
+	app.Advance(150 * time.Millisecond)
+	app.Settle()
+	app.Screenshot("04c-settings-appearance-light")
 
-		app.Press("id:settings-nav-reading")
-		app.Press("id:set-reading-width")
-		time.Sleep(240 * time.Millisecond)
-		app.Advance(240 * time.Millisecond)
-		app.Settle()
-		app.Hover("id:set-reading-width-2")
-		time.Sleep(180 * time.Millisecond)
-		app.Advance(180 * time.Millisecond)
-		app.Settle()
-		app.Screenshot("04b-settings-reading-dropdown-light")
-		app.HoverOut()
-		app.Key("escape")
-		app.Settle()
+	app.Press("id:settings-nav-reading")
+	app.Press("id:set-reading-width")
+	time.Sleep(240 * time.Millisecond)
+	app.Advance(240 * time.Millisecond)
+	app.Settle()
+	app.Hover("id:set-reading-width-2")
+	time.Sleep(180 * time.Millisecond)
+	app.Advance(180 * time.Millisecond)
+	app.Settle()
+	app.Screenshot("04b-settings-reading-dropdown-light")
+	app.HoverOut()
+	app.Key("escape")
+	app.Settle()
 
 	// 5. Dark mode Read view.
 	settled(app, func() {
@@ -595,4 +695,46 @@ func TestVisualSnapshots(t *testing.T) {
 	app.Advance(150 * time.Millisecond)
 	app.Settle()
 	app.Screenshot("05-document-read-dark")
+}
+
+func TestMultipleProjectTreesAndRemove(t *testing.T) {
+	base := t.TempDir()
+	rootA := filepath.Join(base, "alpha")
+	rootB := filepath.Join(base, "beta")
+	for _, dir := range []string{rootA, rootB} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(rootA, "aa.md"), []byte("# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootB, "bb.md"), []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, app := startDesktopApp(t, nil)
+	settled(app, func() { st.OpenWorkspace(rootA) })
+	settled(app, func() { st.AddWorkspaceRoot(rootB) })
+	settled(app, func() {
+		st.ToggleDir(rootA)
+		st.ToggleDir(rootB)
+	})
+
+	// Both dropped folders become top-level project trees.
+	app.Find("id:sidebar-tree-wrap >> text:alpha")
+	app.Find("id:sidebar-tree-wrap >> text:beta")
+	app.Find("id:sidebar-tree-wrap >> text:aa")
+	app.Find("id:sidebar-tree-wrap >> text:bb")
+	if got := len(st.ProjectTrees.Get()); got != 2 {
+		t.Fatalf("project trees = %d, want 2", got)
+	}
+
+	settled(app, func() { st.RemoveWorkspaceRoot(rootB) })
+	if got := len(st.ProjectTrees.Get()); got != 1 {
+		t.Fatalf("project trees after remove = %d, want 1", got)
+	}
+	if app.Exists("id:sidebar-tree-wrap >> text:beta") {
+		t.Errorf("removed project tree is still visible")
+	}
 }

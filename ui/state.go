@@ -2,9 +2,12 @@ package ui
 
 import (
 	"errors"
+	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +58,7 @@ type AppState struct {
 	Page          *core.Signal[PageKind]
 	PrevPage      PageKind
 	Workspace     *core.Signal[*workspace.Workspace]
+	ProjectTrees  *core.Signal[[]*workspace.Workspace]
 	CurrentFolder *core.Signal[string]
 	ExpandedDirs  *core.Signal[map[string]bool]
 	TreeVersion   *core.Signal[int]
@@ -87,38 +91,46 @@ type AppState struct {
 	PreviewSearch    *textview.Search
 
 	// Modal dialogs & notifications.
-	PromptKind     *core.Signal[PromptKind]
-	PromptTarget   string // parent dir (create) or existing path (rename)
-	PromptValue    *core.Signal[string]
-	PromptError    *core.Signal[string]
-	DeleteTarget   *core.Signal[string]
-	ConflictOpen   *core.Signal[bool]
-	DocInfoOpen    *core.Signal[bool]
-	ShortcutsOpen  *core.Signal[bool]
-	SettingsTab    *core.Signal[string]
-	SettingsQuery  *core.Signal[string]
-	MenuRevision   *core.Signal[int]
-	Toaster        *nsui.Toaster
+	PromptKind    *core.Signal[PromptKind]
+	PromptTarget  string // parent dir (create) or existing path (rename)
+	PromptValue   *core.Signal[string]
+	PromptError   *core.Signal[string]
+	DeleteTarget  *core.Signal[string]
+	ConflictOpen  *core.Signal[bool]
+	DocInfoOpen   *core.Signal[bool]
+	ShortcutsOpen *core.Signal[bool]
+	SettingsTab   *core.Signal[string]
+	SettingsQuery *core.Signal[string]
+	MenuRevision  *core.Signal[int]
+	Toaster       *nsui.Toaster
+
+	// Sidebar resize handle: pointer state for the 2×20 grip.
+	ResizeHot      *core.Signal[bool]
+	ResizeDragging *core.Signal[bool]
+	ResizeY        *core.Signal[float64]
+	ResizeHeight   *core.Signal[float64]
 
 	// Imperative UI references.
 	EditorRef      beditor.Ref
 	PreviewListRef core.Ref
 	FindInputRef   core.Ref
 
-		// Internal timers, sync guards, and preview snippet cache.
-		stopAutoSave        func() bool
-		stopParseTimer      func() bool
-		stopSettingsPersist func() bool
-		parseSeq            int64
-	loadingDoc       bool
-	editorFocused    bool
-	lastPolledLine   int
-	scrollLeader     string
-	scrollLockUntil  time.Time
-	pendingAfterSave func()
-	snippetCache     sync.Map
-	SnippetVersion   *core.Signal[int]
-	snippetInFlight  sync.Map
+	// Internal timers, sync guards, and preview snippet cache.
+	stopAutoSave        func() bool
+	stopParseTimer      func() bool
+	stopSettingsPersist func() bool
+	stopWindowPersist   func() bool
+	windowState         session.WindowState
+	parseSeq            int64
+	loadingDoc          bool
+	editorFocused       bool
+	lastPolledLine      int
+	scrollLeader        string
+	scrollLockUntil     time.Time
+	pendingAfterSave    func()
+	snippetCache        sync.Map
+	SnippetVersion      *core.Signal[int]
+	snippetInFlight     sync.Map
 }
 
 // NewAppState restores persisted preferences and session from cx.Storage(),
@@ -131,13 +143,17 @@ func NewAppState(cx *core.Scope) *AppState {
 	rawSession, _ := cx.Storage().GetItem(session.SessionKey)
 	sess := session.DecodeSession(rawSession)
 
+	rawWindow, _ := cx.Storage().GetItem(session.WindowKey)
+	windowState := session.DecodeWindow(rawWindow)
+
 	st := &AppState{
 		CX:                 cx,
-		Settings:           core.NewSignal(cx, settings),
+		Settings:           core.NewSignalFunc(cx, settings, func(a, b session.Settings) bool { return false }),
 		Session:            core.NewSignalFunc(cx, sess, func(a, b session.Session) bool { return false }),
 		Page:               core.NewSignal(cx, PageWelcome),
 		PrevPage:           PageWelcome,
 		Workspace:          core.NewSignalFunc(cx, (*workspace.Workspace)(nil), func(a, b *workspace.Workspace) bool { return false }),
+		ProjectTrees:       core.NewSignalFunc(cx, []*workspace.Workspace(nil), func(a, b []*workspace.Workspace) bool { return false }),
 		CurrentFolder:      core.NewSignal(cx, ""),
 		ExpandedDirs:       core.NewSignalFunc(cx, map[string]bool{}, func(a, b map[string]bool) bool { return false }),
 		TreeVersion:        core.NewSignal(cx, 0),
@@ -173,11 +189,31 @@ func NewAppState(cx *core.Scope) *AppState {
 		SettingsQuery:      core.NewSignal(cx, ""),
 		MenuRevision:       core.NewSignal(cx, 0),
 		Toaster:            nsui.NewToaster(cx),
+		ResizeHot:          core.NewSignal(cx, false),
+		ResizeDragging:     core.NewSignal(cx, false),
+		ResizeY:            core.NewSignal(cx, float64(0)),
+		ResizeHeight:       core.NewSignal(cx, float64(0)),
 		SnippetVersion:     core.NewSignal(cx, 0),
 		lastPolledLine:     -1,
+		windowState:        windowState,
 	}
 
 	textview.ProvideSearch(cx, st.PreviewSearch)
+	installScrollbars(cx)
+
+	st.restoreWindow()
+	if desktop.IsAvailable(cx) {
+		firstFrame := true
+		cx.Effect(func() {
+			_ = cx.Env().WindowFrame()
+			_ = cx.Env().Maximized()
+			if firstFrame {
+				firstFrame = false
+				return
+			}
+			st.scheduleWindowPersist()
+		})
+	}
 
 	// Apply appearance, language, and Windows material reactively.
 	cx.Effect(func() {
@@ -193,13 +229,13 @@ func NewAppState(cx *core.Scope) *AppState {
 		if s.Language != "" {
 			cx.SetLocale(s.Language)
 		}
-			if desktop.IsAvailable(cx) {
-				if s.SidebarMaterial {
-					desktop.SetWindowMaterial(cx, desktop.WindowMaterialAcrylic)
-				} else {
-					desktop.SetWindowMaterial(cx, desktop.WindowMaterialNone)
-				}
+		if desktop.IsAvailable(cx) {
+			if s.SidebarMaterial {
+				desktop.SetWindowMaterial(cx, desktop.WindowMaterialAcrylic)
+			} else {
+				desktop.SetWindowMaterial(cx, desktop.WindowMaterialNone)
 			}
+		}
 	})
 
 	// Keep PreviewSearch synced with the find bar when preview is visible.
@@ -255,6 +291,9 @@ func NewAppState(cx *core.Scope) *AppState {
 			st.RefreshWorkspaceAsync()
 			st.CheckExternalChangeNow()
 		}
+		if lc != core.LifecycleActive && lastLifecycle == core.LifecycleActive {
+			st.saveWindow()
+		}
 		lastLifecycle = lc
 	})
 
@@ -294,9 +333,6 @@ func (st *AppState) UpdateSettingsLive(fn func(*session.Settings)) {
 	next := prev
 	fn(&next)
 	next.Normalize()
-	if next == prev {
-		return
-	}
 	st.Settings.Set(next)
 	if st.stopSettingsPersist != nil {
 		st.stopSettingsPersist()
@@ -308,6 +344,64 @@ func (st *AppState) UpdateSettingsLive(fn func(*session.Settings)) {
 			_ = st.CX.Storage().SetItem(session.SettingsKey, raw)
 		}
 	})
+}
+
+// restoreWindow applies the frame saved at the last quit.
+func (st *AppState) restoreWindow() {
+	if !desktop.IsAvailable(st.CX) {
+		return
+	}
+	w := st.windowState
+	if w.Width < 320 || w.Height < 240 {
+		return
+	}
+	desktop.SetWindowFrame(st.CX, desktop.WindowFrame{
+		X:      core.Points(w.X),
+		Y:      core.Points(w.Y),
+		Width:  core.Points(w.Width),
+		Height: core.Points(w.Height),
+		Move:   true,
+	})
+	if w.Maximized {
+		desktop.SetMaximized(st.CX, true)
+	}
+}
+
+// scheduleWindowPersist debounces frame writes while the window is dragged.
+func (st *AppState) scheduleWindowPersist() {
+	if st.stopWindowPersist != nil {
+		st.stopWindowPersist()
+	}
+	st.stopWindowPersist = st.CX.AfterFunc(300*time.Millisecond, func() {
+		st.stopWindowPersist = nil
+		st.saveWindow()
+	})
+}
+
+// saveWindow stores the last normal frame and the maximized state.
+func (st *AppState) saveWindow() {
+	if !desktop.IsAvailable(st.CX) {
+		return
+	}
+	f := desktop.Frame(st.CX)
+	if f.Width <= 0 || f.Height <= 0 {
+		return
+	}
+	w := st.windowState
+	w.Maximized = desktop.Maximized(st.CX)
+	if !w.Maximized {
+		w.X = int(math.Round(float64(f.X)))
+		w.Y = int(math.Round(float64(f.Y)))
+		w.Width = int(math.Round(float64(f.Width)))
+		w.Height = int(math.Round(float64(f.Height)))
+	}
+	if w == st.windowState {
+		return
+	}
+	st.windowState = w
+	if raw, err := session.EncodeWindow(w); err == nil {
+		_ = st.CX.Storage().SetItem(session.WindowKey, raw)
+	}
 }
 
 // PersistSession writes current session state (workspace, document, cursor, scroll) to storage.
@@ -342,23 +436,74 @@ func (st *AppState) PersistSession() {
 }
 
 func (st *AppState) restoreSession(sess session.Session) {
-	if sess.LastWorkspace != "" {
-		if ws, err := workspace.Scan(sess.LastWorkspace); err == nil {
-			st.Workspace.Set(ws)
-			folder := sess.LastFolder
-			if folder == "" || ws.Find(folder) == nil {
-				folder = ws.Root
-			}
-			st.CurrentFolder.Set(folder)
-			st.expandAncestors(ws.Root, folder)
-			st.Page.Set(PageLibrary)
+	roots := append([]string(nil), st.Settings.GetUntracked().WorkspaceRoots...)
+	if len(roots) == 0 && sess.LastWorkspace != "" {
+		roots = []string{sess.LastWorkspace}
+		st.UpdateSettings(func(s *session.Settings) { s.WorkspaceRoots = roots })
+	}
+	var trees []*workspace.Workspace
+	for _, root := range roots {
+		// Show the last scan immediately, then refresh it in the background.
+		if ws := st.loadCachedTree(root); ws != nil {
+			trees = append(trees, ws)
+			continue
 		}
+		if ws, err := workspace.Scan(root); err == nil {
+			trees = append(trees, ws)
+			st.saveCachedTree(ws)
+		}
+	}
+	st.ProjectTrees.Set(trees)
+
+	active := sess.LastWorkspace
+	if active == "" && len(trees) > 0 {
+		active = trees[0].Root
+	}
+	for _, ws := range trees {
+		if !strings.EqualFold(filepath.Clean(ws.Root), filepath.Clean(active)) {
+			continue
+		}
+		st.Workspace.Set(ws)
+		folder := sess.LastFolder
+		if folder == "" || ws.Find(folder) == nil {
+			folder = ws.Root
+		}
+		st.CurrentFolder.Set(folder)
+		st.expandAncestors(ws.Root, folder)
+		st.Page.Set(PageLibrary)
+		break
 	}
 	if sess.InDocument && sess.LastDocument != "" {
 		if _, err := os.Stat(sess.LastDocument); err == nil {
 			st.openDocumentImmediate(sess.LastDocument)
 		}
 	}
+	st.CX.AfterFunc(150*time.Millisecond, st.RefreshWorkspaceAsync)
+}
+
+// loadCachedTree restores a root's last scan, or nil when there is none.
+func (st *AppState) loadCachedTree(root string) *workspace.Workspace {
+	raw, ok := st.CX.Storage().GetItem(workspace.CacheKey(root))
+	if !ok || raw == "" {
+		return nil
+	}
+	ws, err := workspace.DecodeCache(raw)
+	if err != nil {
+		return nil
+	}
+	return ws
+}
+
+// saveCachedTree keeps a scan for the next launch.
+func (st *AppState) saveCachedTree(ws *workspace.Workspace) {
+	if ws == nil {
+		return
+	}
+	raw, err := workspace.EncodeCache(ws)
+	if err != nil {
+		return
+	}
+	_ = st.CX.Storage().SetItem(workspace.CacheKey(ws.Root), raw)
 }
 
 // OpenWorkspace scans root as the active library and navigates to its library view.
@@ -369,10 +514,10 @@ func (st *AppState) OpenWorkspace(root string) {
 			st.ShowError(locales.For(st.CX).ErrOpenWorkspace(err.Error()))
 			return
 		}
+		st.saveCachedTree(ws)
 		st.CX.Batch(func() {
 			st.Workspace.Set(ws)
 			st.CurrentFolder.Set(ws.Root)
-			st.ExpandedDirs.Set(map[string]bool{})
 			st.Doc.Set(nil)
 			st.DocText.Set("")
 			st.DocDirty.Set(false)
@@ -389,17 +534,128 @@ func (st *AppState) OpenWorkspace(root string) {
 		sess.LastDocument = ""
 		sess.InDocument = false
 		st.Session.Set(sess)
+		st.addRoot(ws.Root)
+		st.refreshProjectTrees()
 		st.PersistSession()
 		st.bumpMenu()
 	})
 }
 
+// addRoot keeps root in the persisted list of top-level project trees.
+func (st *AppState) addRoot(root string) {
+	root = filepath.Clean(root)
+	roots := append([]string(nil), st.Settings.GetUntracked().WorkspaceRoots...)
+	for _, r := range roots {
+		if strings.EqualFold(filepath.Clean(r), root) {
+			return
+		}
+	}
+	roots = append(roots, root)
+	st.UpdateSettings(func(s *session.Settings) { s.WorkspaceRoots = roots })
+}
+
+// refreshProjectTrees rescans every root and publishes the sidebar's trees.
+func (st *AppState) refreshProjectTrees() {
+	roots := st.Settings.GetUntracked().WorkspaceRoots
+	trees := make([]*workspace.Workspace, 0, len(roots))
+	for _, root := range roots {
+		if cur := st.Workspace.GetUntracked(); cur != nil && strings.EqualFold(filepath.Clean(cur.Root), filepath.Clean(root)) {
+			trees = append(trees, cur)
+			continue
+		}
+		if ws, err := workspace.Scan(root); err == nil {
+			trees = append(trees, ws)
+			st.saveCachedTree(ws)
+		}
+	}
+	st.ProjectTrees.Set(trees)
+}
+
+// AddWorkspaceRoot adds a dropped folder as another top-level project tree.
+func (st *AppState) AddWorkspaceRoot(root string) {
+	root = filepath.Clean(root)
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	if st.Workspace.GetUntracked() == nil {
+		st.OpenWorkspace(root)
+		return
+	}
+	st.addRoot(root)
+	st.refreshProjectTrees()
+	st.TreeVersion.Update(func(n int) int { return n + 1 })
+	st.PersistSession()
+}
+
+// RefreshProjectRoot rescans one project tree and republishes all of them.
+func (st *AppState) RefreshProjectRoot(root string) {
+	root = filepath.Clean(root)
+	if ws := st.Workspace.GetUntracked(); ws != nil && strings.EqualFold(filepath.Clean(ws.Root), root) {
+		st.RefreshWorkspaceSync()
+	}
+	st.refreshProjectTrees()
+	st.TreeVersion.Update(func(n int) int { return n + 1 })
+}
+
+// RefreshAllProjects rescans every top-level project tree.
+func (st *AppState) RefreshAllProjects() {
+	st.RefreshWorkspaceSync()
+	st.refreshProjectTrees()
+	st.TreeVersion.Update(func(n int) int { return n + 1 })
+}
+
+// RemoveWorkspaceRoot removes root from the sidebar, moving to another tree
+// or the welcome page when it was the active one.
+func (st *AppState) RemoveWorkspaceRoot(root string) {
+	root = filepath.Clean(root)
+	roots := make([]string, 0, len(st.Settings.GetUntracked().WorkspaceRoots))
+	for _, r := range st.Settings.GetUntracked().WorkspaceRoots {
+		if !strings.EqualFold(filepath.Clean(r), root) {
+			roots = append(roots, r)
+		}
+	}
+	st.UpdateSettings(func(s *session.Settings) { s.WorkspaceRoots = roots })
+	st.CX.Storage().RemoveItem(workspace.CacheKey(root))
+	if cur := st.Workspace.GetUntracked(); cur == nil || !strings.EqualFold(filepath.Clean(cur.Root), root) {
+		st.refreshProjectTrees()
+		return
+	}
+	if len(roots) > 0 {
+		st.OpenWorkspace(roots[0])
+		return
+	}
+	st.CX.Batch(func() {
+		st.Workspace.Set(nil)
+		st.Doc.Set(nil)
+		st.DocText.Set("")
+		st.DocDirty.Set(false)
+		st.DocIndex.Set(markdown.Index{})
+		st.ProjectTrees.Set(nil)
+		st.Page.Set(PageWelcome)
+	})
+	st.PersistSession()
+}
+
+// workspaceFor returns the project tree that holds path.
+func (st *AppState) workspaceFor(path string) *workspace.Workspace {
+	for _, ws := range st.ProjectTrees.GetUntracked() {
+		if underPath(path, ws.Root) {
+			return ws
+		}
+	}
+	return st.Workspace.GetUntracked()
+}
+
 // OpenFolderInWorkspace switches the library grid to dir inside the current workspace.
 func (st *AppState) OpenFolderInWorkspace(dir string) {
 	st.BeforeLeaveDoc(func() {
-		ws := st.Workspace.GetUntracked()
+		ws := st.workspaceFor(dir)
 		if ws == nil {
 			return
+		}
+		if ws != st.Workspace.GetUntracked() {
+			st.Workspace.Set(ws)
 		}
 		st.expandAncestors(ws.Root, dir)
 		st.CX.Batch(func() {
@@ -431,6 +687,9 @@ func (st *AppState) openDocumentImmediate(path string) {
 	if err != nil {
 		st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
 		return
+	}
+	if ws := st.workspaceFor(path); ws != nil && ws != st.Workspace.GetUntracked() {
+		st.Workspace.Set(ws)
 	}
 	idx := markdown.Parse(doc.Text)
 	st.cancelTimers()
@@ -920,6 +1179,83 @@ func (st *AppState) ConfirmDeleteTarget() {
 	onDeleted()
 }
 
+// DuplicateEntry creates a sibling copy of path and refreshes the tree.
+func (st *AppState) DuplicateEntry(path string) {
+	if path == "" {
+		return
+	}
+	if _, err := workspace.Duplicate(path); err != nil {
+		st.ShowError(locales.For(st.CX).ErrCreateFile(err.Error()))
+		return
+	}
+	st.RefreshWorkspaceSync()
+}
+
+// MoveEntryTo moves path into destDir and follows the active document.
+func (st *AppState) MoveEntryTo(path, destDir string) {
+	newPath, err := workspace.Move(path, destDir)
+	if err != nil {
+		st.ShowError(locales.For(st.CX).ErrMoveFile(err.Error()))
+		return
+	}
+	if newPath == path {
+		return
+	}
+	if doc := st.Doc.GetUntracked(); doc != nil && underPath(doc.Path, path) {
+		doc.Path = newPath + strings.TrimPrefix(doc.Path, path)
+		st.Doc.Set(doc)
+	}
+	if cur := st.CurrentFolder.GetUntracked(); underPath(cur, path) {
+		st.CurrentFolder.Set(newPath + strings.TrimPrefix(cur, path))
+	}
+	st.RefreshWorkspaceSync()
+	st.PersistSession()
+}
+
+// CopyPath puts a file or folder's absolute path on the clipboard.
+func (st *AppState) CopyPath(path string) {
+	if path == "" {
+		return
+	}
+	st.CX.SetClipboard(path)
+	st.Toaster.Show(nsui.ToastContent{
+		Type:     nsui.ToastSuccess,
+		Title:    locales.For(st.CX).CopiedPath(),
+		Duration: 2 * time.Second,
+	})
+}
+
+// FolderChoices lists the workspace folders a row can move into, leaving out
+// the row itself and anything below it.
+func (st *AppState) FolderChoices(exclude string) []*workspace.Entry {
+	ws := st.Workspace.GetUntracked()
+	if ws == nil {
+		return nil
+	}
+	var out []*workspace.Entry
+	var walk func([]*workspace.Entry)
+	walk = func(entries []*workspace.Entry) {
+		for _, e := range entries {
+			if !e.IsDir || underPath(e.Path, exclude) {
+				continue
+			}
+			out = append(out, e)
+			walk(e.Children)
+		}
+	}
+	walk(ws.Children)
+	return out
+}
+
+func underPath(path, root string) bool {
+	if root == "" {
+		return false
+	}
+	cleanPath := strings.ToLower(filepath.Clean(path))
+	cleanRoot := strings.ToLower(filepath.Clean(root))
+	return cleanPath == cleanRoot || strings.HasPrefix(cleanPath, cleanRoot+string(filepath.Separator))
+}
+
 // RefreshWorkspaceSync rescans the current workspace immediately.
 func (st *AppState) RefreshWorkspaceSync() {
 	ws := st.Workspace.GetUntracked()
@@ -930,8 +1266,32 @@ func (st *AppState) RefreshWorkspaceSync() {
 	if err != nil {
 		return
 	}
+	st.publishWorkspace(fresh)
+}
+
+// publishWorkspace replaces the active root and its entry in the project list.
+func (st *AppState) publishWorkspace(fresh *workspace.Workspace) {
+	if fresh == nil {
+		return
+	}
+	st.saveCachedTree(fresh)
 	st.CX.Batch(func() {
 		st.Workspace.Set(fresh)
+		trees := st.ProjectTrees.GetUntracked()
+		next := make([]*workspace.Workspace, len(trees))
+		found := false
+		for i, ws := range trees {
+			if ws != nil && strings.EqualFold(filepath.Clean(ws.Root), fresh.Root) {
+				next[i] = fresh
+				found = true
+			} else {
+				next[i] = ws
+			}
+		}
+		if !found {
+			next = append(next, fresh)
+		}
+		st.ProjectTrees.Set(next)
 		st.TreeVersion.Update(func(n int) int { return n + 1 })
 	})
 }
@@ -953,8 +1313,7 @@ func (st *AppState) RefreshWorkspaceAsync() {
 			if cur == nil || cur.Root != root {
 				return
 			}
-			st.Workspace.Set(fresh)
-			st.TreeVersion.Update(func(n int) int { return n + 1 })
+			st.publishWorkspace(fresh)
 		})
 	}()
 }
@@ -993,6 +1352,11 @@ func (st *AppState) expandAncestors(root, dir string) {
 			break
 		}
 		cur = parent
+	}
+	// A project opens when navigation lands below it; landing on the root
+	// itself leaves its fold state alone.
+	if !strings.EqualFold(filepath.Clean(dir), cleanRoot) {
+		next[strings.ToLower(cleanRoot)] = true
 	}
 	st.ExpandedDirs.Set(next)
 }
@@ -1150,6 +1514,153 @@ func (st *AppState) JumpToHeading(h markdown.Heading) {
 		st.EditorRef.GoToLine(h.Line)
 		st.EditorRef.RevealPosition(beditor.Position{Line: h.Line}, false)
 	}
+}
+
+// HandleLink routes a pressed Markdown link: footnote anchors, heading
+// anchors, sibling Markdown documents, then the system for anything else.
+func (st *AppState) HandleLink(raw string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return
+	}
+	if strings.HasPrefix(raw, "#fn-") {
+		if n, err := strconv.Atoi(raw[len("#fn-"):]); err == nil {
+			st.JumpToFootnote(n)
+			return
+		}
+	}
+	if strings.HasPrefix(raw, "#fnref-") {
+		if n, err := strconv.Atoi(raw[len("#fnref-"):]); err == nil {
+			st.JumpToFootnoteRef(n)
+			return
+		}
+	}
+	if strings.HasPrefix(raw, "#") {
+		st.JumpToAnchor(raw[1:])
+		return
+	}
+	if isMarkdownPath(raw) && !isExternalLink(raw) {
+		path := st.resolveDocLink(raw)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			st.OpenDocument(path)
+			return
+		}
+		st.ShowError(locales.For(st.CX).ErrOpenFile(path))
+		return
+	}
+	st.CX.OpenURL(raw, func(ok bool) {
+		if !ok {
+			st.ShowError(locales.For(st.CX).ErrOpenLink(raw))
+		}
+	})
+}
+
+// JumpToAnchor scrolls to the heading whose text or slug matches anchor.
+func (st *AppState) JumpToAnchor(anchor string) {
+	anchor = strings.TrimSpace(anchor)
+	if anchor == "" {
+		return
+	}
+	idx := st.DocIndex.GetUntracked()
+	want := strings.ToLower(anchor)
+	for _, h := range idx.Headings {
+		if strings.EqualFold(h.Title, anchor) || markdown.Slug(h.Title) == want {
+			st.JumpToHeading(h)
+			return
+		}
+	}
+}
+
+// JumpToFootnote moves to the definition of footnote number.
+func (st *AppState) JumpToFootnote(number int) {
+	idx := st.DocIndex.GetUntracked()
+	if number <= 0 || number > len(idx.Footnotes) {
+		return
+	}
+	note := idx.Footnotes[number-1]
+	mode := st.Settings.GetUntracked().ViewMode
+	if mode == session.ViewEdit || mode == session.ViewSplit {
+		st.EditorRef.GoToLine(note.Line)
+		st.EditorRef.RevealPosition(beditor.Position{Line: note.Line}, false)
+	}
+	if mode == session.ViewRead || mode == session.ViewSplit {
+		st.PreviewListRef.ScrollToIndexAt(len(idx.Blocks), 0, 0, true)
+	}
+}
+
+// JumpToFootnoteRef returns from the end notes to the first reference.
+func (st *AppState) JumpToFootnoteRef(number int) {
+	idx := st.DocIndex.GetUntracked()
+	if number <= 0 || number > len(idx.Footnotes) {
+		return
+	}
+	note := idx.Footnotes[number-1]
+	if note.RefBlock < 0 {
+		return
+	}
+	mode := st.Settings.GetUntracked().ViewMode
+	if mode == session.ViewEdit || mode == session.ViewSplit {
+		line := idx.LineForBlock(note.RefBlock)
+		st.EditorRef.GoToLine(line)
+		st.EditorRef.RevealPosition(beditor.Position{Line: line}, false)
+	}
+	if mode == session.ViewRead || mode == session.ViewSplit {
+		st.PreviewListRef.ScrollToIndexAt(note.RefBlock, 0, 0, true)
+	}
+}
+
+// resolveDocLink resolves a link against the active document's folder.
+func (st *AppState) resolveDocLink(link string) string {
+	path := link
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	if unescaped, err := url.PathUnescape(path); err == nil {
+		path = unescaped
+	}
+	path = filepath.FromSlash(path)
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	doc := st.Doc.GetUntracked()
+	if doc == nil || doc.Path == "" {
+		return path
+	}
+	return filepath.Clean(filepath.Join(filepath.Dir(doc.Path), path))
+}
+
+// resolveAsset turns a relative image source into an absolute local path.
+func (st *AppState) resolveAsset(src string) string {
+	src = strings.TrimSpace(src)
+	if src == "" || strings.HasPrefix(src, "data:") || strings.HasPrefix(src, "asset:") {
+		return src
+	}
+	lower := strings.ToLower(src)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "file:") {
+		return src
+	}
+	return st.resolveDocLink(src)
+}
+
+func isExternalLink(link string) bool {
+	lower := strings.ToLower(link)
+	for _, prefix := range []string{"http://", "https://", "mailto:", "tel:", "ftp://"} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isMarkdownPath(link string) bool {
+	if i := strings.IndexAny(link, "?#"); i >= 0 {
+		link = link[:i]
+	}
+	switch strings.ToLower(filepath.Ext(link)) {
+	case ".md", ".markdown", ".mdown", ".mkd":
+		return true
+	}
+	return false
 }
 
 // OnEditorSelection tracks cursor line/column and drives preview sync in split view.
@@ -1386,14 +1897,17 @@ type FlattenedTreeRow struct {
 	Entry    *workspace.Entry
 	Depth    int
 	Expanded bool
+	IsRoot   bool
 }
 
-// VisibleTreeRows builds the flattened list of expanded sidebar entries.
+// VisibleTreeRows builds the flattened list of every project tree's expanded entries.
 func (st *AppState) VisibleTreeRows() []FlattenedTreeRow {
 	_ = st.TreeVersion.Get()
-	ws := st.Workspace.Get()
-	if ws == nil {
-		return nil
+	trees := st.ProjectTrees.Get()
+	if len(trees) == 0 {
+		if ws := st.Workspace.Get(); ws != nil {
+			trees = []*workspace.Workspace{ws}
+		}
 	}
 	expanded := st.ExpandedDirs.Get()
 	var rows []FlattenedTreeRow
@@ -1411,7 +1925,25 @@ func (st *AppState) VisibleTreeRows() []FlattenedTreeRow {
 			}
 		}
 	}
-	walk(ws.Children, 0)
+	for _, ws := range trees {
+		if ws == nil {
+			continue
+		}
+		root := &workspace.Entry{
+			Name:          ws.Name,
+			DisplayName:   ws.Name,
+			Path:          ws.Root,
+			IsDir:         true,
+			Children:      ws.Children,
+			MarkdownCount: ws.MarkdownCount,
+		}
+		key := strings.ToLower(filepath.Clean(ws.Root))
+		exp := expanded[key]
+		rows = append(rows, FlattenedTreeRow{Entry: root, Depth: 0, Expanded: exp, IsRoot: true})
+		if exp {
+			walk(ws.Children, 1)
+		}
+	}
 	return rows
 }
 

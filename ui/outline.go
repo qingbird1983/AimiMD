@@ -43,7 +43,7 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			Width:      core.Pt(216),
-			FlexShrink: 0,
+			FlexShrink: core.Shrink(0),
 			MinHeight:  core.Pt(0),
 			Padding:    core.Edges{Top: 16, Bottom: 16, Left: 16, Right: 0},
 		},
@@ -56,7 +56,7 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 			core.View{
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinWidth:   core.Pt(0),
 					MinHeight:  core.Pt(0),
 					Padding:    core.Edges{Right: 12},
@@ -93,7 +93,7 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 						},
 						Style: core.Style{
 							FlexGrow:   1,
-							FlexShrink: 1,
+							FlexShrink: core.Shrink(1),
 							MinHeight:  core.Pt(0),
 						},
 						Row: func(cx *core.Scope, row core.ListRow) core.Node {
@@ -174,7 +174,7 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 												Color:      col,
 												FontWeight: weight,
 												FlexGrow:   1,
-												FlexShrink: 1,
+												FlexShrink: core.Shrink(1),
 												GroupStyle: &core.GroupStyle{
 													Hover: &core.Style{Color: colors.Text()},
 												},
@@ -193,7 +193,7 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 					return core.Style{
 						Width:      core.Pt(1),
 						Height:     core.Pct(100),
-						FlexShrink: 0,
+						FlexShrink: core.Shrink(0),
 						Background: colors.Line(),
 					}
 				},

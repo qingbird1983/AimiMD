@@ -100,3 +100,76 @@ func TestScanEntriesBreadcrumbsAndCRUD(t *testing.T) {
 		t.Errorf("second NextAvailableFileName = %q", got)
 	}
 }
+
+func TestScanPrunesFoldersWithoutMarkdown(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{
+		filepath.Join(root, "keep", "nested"),
+		filepath.Join(root, "empty"),
+		filepath.Join(root, "assets"),
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "keep", "nested", "note.md"), []byte("# note\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "assets", "image.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(ws.Children) != 1 || ws.Children[0].Name != "keep" {
+		t.Fatalf("children = %+v, want only keep", ws.Children)
+	}
+	if ws.Find(filepath.Join(root, "empty")) != nil {
+		t.Errorf("empty folder was kept")
+	}
+	if ws.Find(filepath.Join(root, "assets")) != nil {
+		t.Errorf("folder without Markdown was kept")
+	}
+	if ws.Find(filepath.Join(root, "keep", "nested", "note.md")) == nil {
+		t.Errorf("nested Markdown file missing")
+	}
+	if ws.MarkdownCount != 1 {
+		t.Errorf("MarkdownCount = %d, want 1", ws.MarkdownCount)
+	}
+}
+
+func TestWorkspaceCacheRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	docs := filepath.Join(root, "docs")
+	if err := os.MkdirAll(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	note := filepath.Join(docs, "note.md")
+	if err := os.WriteFile(note, []byte("# note\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+
+	raw, err := EncodeCache(ws)
+	if err != nil {
+		t.Fatalf("EncodeCache: %v", err)
+	}
+	got, err := DecodeCache(raw)
+	if err != nil {
+		t.Fatalf("DecodeCache: %v", err)
+	}
+	if got.Root != ws.Root || got.Name != ws.Name || got.MarkdownCount != ws.MarkdownCount {
+		t.Fatalf("cached workspace differs: %+v vs %+v", got, ws)
+	}
+	if got.Find(note) == nil {
+		t.Errorf("cached index lost %s", note)
+	}
+	if children := got.EntriesIn(docs); len(children) != 1 || children[0].Path != note {
+		t.Errorf("cached entries = %+v", children)
+	}
+}

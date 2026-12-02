@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -19,9 +20,9 @@ import (
 
 const (
 	// sidebarMinWidth / sidebarMaxWidth / sidebarDefaultWidth constrain the resizable sidebar.
-	sidebarMinWidth     core.Points = 180
+	sidebarMinWidth     core.Points = 220
 	sidebarMaxWidth     core.Points = 420
-	sidebarDefaultWidth core.Points = 240
+	sidebarDefaultWidth core.Points = 260
 )
 
 // Shell renders AimiMD's frameless two-pane desktop window with:
@@ -42,7 +43,7 @@ func Shell(cx *core.Scope, st *AppState) core.Node {
 		TestID: "app-root",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -89,7 +90,7 @@ func unsavedDot(cx *core.Scope) core.Node {
 				Height:       core.Pt(6),
 				CornerRadius: 3,
 				Background:   colors.Info(),
-				FlexShrink:   0,
+				FlexShrink:   core.Shrink(0),
 			}
 		},
 	}
@@ -150,97 +151,170 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 			return core.View{
 				Style: core.Style{
 					Direction:  core.Row,
-					FlexShrink: 0,
+					FlexShrink: core.Shrink(0),
 					Height:     core.Pct(100),
+					ZIndex:     1,
 				},
 				Children: []core.Node{
-						core.View{
-							TestID: "sidebar-panel",
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Width:      core.Pt(sidebarWidth()),
-									Height:     core.Pct(100),
-									MinHeight:  core.Pt(0),
-									FlexShrink: 0,
-									Overflow:   core.Hidden,
+					core.View{
+						TestID: "sidebar-panel",
+						OnFileDrop: func(uris []string) {
+							for _, uri := range uris {
+								f, err := core.FileFromURL(uri)
+								if err != nil {
+									continue
 								}
-							},
-							Children: []core.Node{
-								sidebarGlassBackdrop(cx, st),
-								// Sidebar top header (48pt tall, draggable across its empty space).
+								if info, err := os.Stat(f.Path); err == nil && info.IsDir() {
+									st.AddWorkspaceRoot(f.Path)
+									continue
+								}
+								st.OpenDocument(f.Path)
+							}
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Width:      core.Pt(sidebarWidth()),
+								Height:     core.Pct(100),
+								MinHeight:  core.Pt(0),
+								FlexShrink: core.Shrink(0),
+								Overflow:   core.Hidden,
+							}
+						},
+						Children: []core.Node{
+							sidebarGlassBackdrop(cx, st),
+							// Sidebar top header (48pt tall, draggable across its empty space).
 							core.View{
 								TestID:  "sidebar-header",
 								Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-									StyleFunc: func() core.Style {
-										safe := core.Insets(cx)
-										lead := desktop.TitleBar(cx).Left + safe.Left
-										return core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
-											Height:     core.Pt(nsui.ShellHeaderHeight(cx) + safe.Top),
-											Padding: core.Edges{
-												Top:   safe.Top,
-												Left:  chromeInset + lead,
-												Right: chromeInset,
-											},
-											FlexShrink: 0,
-										}
-									},
+								StyleFunc: func() core.Style {
+									safe := core.Insets(cx)
+									lead := desktop.TitleBar(cx).Left + safe.Left
+									return core.Style{
+										Direction:      core.Row,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifySpaceBetween,
+										Height:         core.Pt(nsui.ShellHeaderHeight(cx) + safe.Top),
+										Padding: core.Edges{
+											Top:   safe.Top,
+											Left:  chromeInset + lead,
+											Right: chromeInset,
+										},
+										FlexShrink: core.Shrink(0),
+									}
+								},
 								Children: []core.Node{
 									sidebarToggleBtn("sidebar-toggle-btn"),
+									core.View{
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
+										Children: []core.Node{
+											toolbarIcon{TestID: "sidebar-open-folder", Icon: lucide.FolderOpen, Label: func() string { return locales.OpenFolder(cx) }, Size: 26, OnPress: st.PickWorkspaceDialog}.render(cx),
+											toolbarIcon{TestID: "sidebar-open-file", Icon: lucide.FileText, Label: func() string { return locales.OpenFile(cx) }, Size: 26, OnPress: st.PickFileDialog}.render(cx),
+											toolbarIcon{TestID: "sidebar-refresh", Icon: lucide.RefreshCw, Label: func() string { return locales.Refresh(cx) }, Size: 26, OnPress: st.RefreshAllProjects}.render(cx),
+										},
+									},
 								},
 							},
 							core.View{
 								Style: core.Style{
 									FlexGrow:   1,
-									FlexShrink: 1,
+									FlexShrink: core.Shrink(1),
 									MinHeight:  core.Pt(0),
 								},
 								Children: []core.Node{
-									SidebarWorkspaceHeader(cx, st),
 									SidebarTree(cx, st),
 								},
 							},
-								core.View{
-									TestID: "sidebar-footer",
-									Style: core.Style{
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										FlexShrink: 0,
-									},
-									Children: []core.Node{
-										SidebarFooter(cx, st),
-									},
+							core.View{
+								TestID: "sidebar-footer",
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									FlexShrink: core.Shrink(0),
 								},
+								Children: []core.Node{
+									SidebarFooter(cx, st),
+								},
+							},
 						},
 					},
 					// 1px vertical divider between sidebar and content pane with a resize handle.
+					// Resize band straddling the sidebar edge: a 9pt hit area with a
+					// 2x20 grip that follows the pointer.
 					core.View{
 						TestID: "sidebar-resize",
 						Style: core.Style{
-							Width:      core.Pt(1),
+							Position:   core.Relative,
+							Width:      core.Pt(9),
 							Height:     core.Pct(100),
-							FlexShrink: 0,
+							Margin:     core.Edges{Left: core.Points(-4), Right: core.Points(-4)},
+							FlexShrink: core.Shrink(0),
+							ZIndex:     2,
+						},
+						OnLayout: func(b core.Bounds) {
+							st.ResizeHeight.Set(float64(b.Size.Height))
+						},
+						OnMouseEnter: func(e core.MouseEvent) {
+							st.ResizeHot.Set(true)
+							st.ResizeY.Set(float64(e.Position.Y))
+						},
+						OnMouseMove: func(e core.MouseEvent) {
+							st.ResizeHot.Set(true)
+							st.ResizeY.Set(float64(e.Position.Y))
+						},
+						OnMouseLeave: func(core.MouseEvent) {
+							st.ResizeHot.Set(false)
 						},
 						Children: []core.Node{
 							base.ResizeHandle{
-								Label: locales.For(cx).ToggleSidebar(),
-								Edge:  base.HandleLeading,
+								Label:     locales.For(cx).ToggleSidebar(),
+								Thickness: 9,
+								Edge:      base.HandleLeading,
 								OnDragStart: func() {
 									dragStart = sidebarWidth()
+									st.ResizeDragging.Set(true)
 								},
 								OnDragMove: func(d core.Points) {
 									setSidebarWidth(dragStart + d)
 								},
 								OnDragEnd: func(d core.Points) {
 									setSidebarWidth(dragStart + d)
+									st.ResizeDragging.Set(false)
 								},
 								OnDoublePress: func() {
 									setSidebarWidth(sidebarDefaultWidth)
 								},
-								StyleFunc:      nsui.HandleLine(cx),
-								ThumbStyle:     nsui.HandleThumb(cx),
-								ThumbStyleFunc: nsui.HandleThumbColor(cx),
+								// The grip is the app's; the handle keeps its cursor and hit area.
+								StyleFunc: func() core.Style {
+									return core.Style{Background: core.Color(0)}
+								},
+							},
+							core.Show{
+								When: func() bool {
+									return st.ResizeHot.Get() || st.ResizeDragging.Get()
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										TestID: "sidebar-resize-grip",
+										StyleFunc: func() core.Style {
+											top := st.ResizeY.Get() - 10
+											if h := st.ResizeHeight.Get(); h > 20 && top > h-20 {
+												top = h - 20
+											}
+											if top < 0 {
+												top = 0
+											}
+											return core.Style{
+												Position:     core.Absolute,
+												Top:          core.Pt(core.Points(top)),
+												Left:         core.Pt(3.5),
+												Width:        core.Pt(2),
+												Height:       core.Pt(20),
+												CornerRadius: 1,
+												Background:   nsui.Alpha(colors.Text(), 0.45),
+											}
+										},
+									}
+								},
 							},
 						},
 					},
@@ -258,7 +332,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 			AlignItems: core.AlignCenter,
 			Gap:        8,
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			Height:     core.Pct(100),
 		},
@@ -277,7 +351,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
 						Gap:        6,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 					},
 					Children: []core.Node{
@@ -310,7 +384,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
 			Gap:        4,
-			FlexShrink: 0,
+			FlexShrink: core.Shrink(0),
 		},
 		Children: []core.Node{
 			core.Show{
@@ -375,7 +449,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 				AlignItems: core.AlignCenter,
 				Gap:        8,
 				Height:     core.Pt(nsui.ShellHeaderHeight(cx) + safe.Top),
-				FlexShrink: 0,
+				FlexShrink: core.Shrink(0),
 				Padding: core.Edges{
 					Top:   safe.Top,
 					Left:  leftPad,
@@ -383,43 +457,43 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 				},
 			}
 		},
-			Children: []core.Node{
-				core.Show{
-					When: func() bool { return !isSidebarOpen() },
-					Then: func(cx *core.Scope) core.Node {
-						return sidebarToggleBtn("sidebar-toggle-collapsed-btn")
-					},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return !isSidebarOpen() },
+				Then: func(cx *core.Scope) core.Node {
+					return sidebarToggleBtn("sidebar-toggle-collapsed-btn")
 				},
-				headerCrumbs,
-				headerActions,
-				core.Show{
-					When: func() bool {
-						return usesCustomWindowControls(cx) &&
-							(st.Workspace.Get() != nil || (st.Page.Get() == PageDocument && st.Doc.Get() != nil))
-					},
-					Then: func(cx *core.Scope) core.Node {
-						return core.View{
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Width:      core.Pt(1),
-									Height:     core.Pt(14),
-									Background: colors.Line(),
-									Margin:     core.Symmetric(0, 4),
-									FlexShrink: 0,
-								}
-							},
-						}
-					},
-				},
-				windowControls(cx),
 			},
+			headerCrumbs,
+			headerActions,
+			core.Show{
+				When: func() bool {
+					return usesCustomWindowControls(cx) &&
+						(st.Workspace.Get() != nil || (st.Page.Get() == PageDocument && st.Doc.Get() != nil))
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Width:      core.Pt(1),
+								Height:     core.Pt(14),
+								Background: colors.Line(),
+								Margin:     core.Symmetric(0, 4),
+								FlexShrink: core.Shrink(0),
+							}
+						},
+					}
+				},
+			},
+			windowControls(cx),
+		},
 	}
 
 	mainStage := core.View{
 		TestID: "main-stage",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -441,7 +515,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 		TestID: "content",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 			Overflow:   core.Hidden,
@@ -460,7 +534,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -481,95 +555,95 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 	readOnlyBanner := core.Show{
 		When: st.DocReadOnly.Get,
 		Then: func(cx *core.Scope) core.Node {
-				return core.View{
-					TestID: "readonly-banner",
-					Style: core.Style{
-						Direction:  core.Row,
-						AlignItems: core.AlignCenter,
-						Padding:    core.Symmetric(8, 16),
-						Gap:        12,
-						FlexShrink: 0,
-					},
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Background:  colors.Inset(),
-							Borders:     core.Edges{Bottom: 1},
-							BorderColor: colors.Border(),
-						}
-					},
-					Children: []core.Node{
-						core.Icon{
-							SVG: lucide.TriangleAlert(),
-							StyleFunc: func() core.Style {
-								return core.Style{Width: core.Pt(iconStandard), Height: core.Pt(iconStandard), Color: colors.Warn(), FlexShrink: 0}
-							},
-						},
-						core.Text{
-							ContentFunc: func() string { return locales.ReadOnlyEncodingNotice(cx) },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13, Color: colors.Text(), FlexGrow: 1, FlexShrink: 1}
-							},
-						},
-						nsui.Button{
-							TestID:   "readonly-save-as",
-							TextFunc: func() string { return locales.SaveAs(cx) },
-							Variant:  nsui.ButtonSecondary,
-							Size:     nsui.SizeSmall,
-							OnPress:  st.SaveAsDialog,
+			return core.View{
+				TestID: "readonly-banner",
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Padding:    core.Symmetric(8, 16),
+					Gap:        12,
+					FlexShrink: core.Shrink(0),
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background:  colors.Inset(),
+						Borders:     core.Edges{Bottom: 1},
+						BorderColor: colors.Border(),
+					}
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.TriangleAlert(),
+						StyleFunc: func() core.Style {
+							return core.Style{Width: core.Pt(iconStandard), Height: core.Pt(iconStandard), Color: colors.Warn(), FlexShrink: core.Shrink(0)}
 						},
 					},
-				}
-			},
-		}
+					core.Text{
+						ContentFunc: func() string { return locales.ReadOnlyEncodingNotice(cx) },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13, Color: colors.Text(), FlexGrow: 1, FlexShrink: core.Shrink(1)}
+						},
+					},
+					nsui.Button{
+						TestID:   "readonly-save-as",
+						TextFunc: func() string { return locales.SaveAs(cx) },
+						Variant:  nsui.ButtonSecondary,
+						Size:     nsui.SizeSmall,
+						OnPress:  st.SaveAsDialog,
+					},
+				},
+			}
+		},
+	}
 
-		// External disk change banner.
-		externalBanner := core.Show{
-			When: st.DocExternalChanged.Get,
-			Then: func(cx *core.Scope) core.Node {
-				return core.View{
-					TestID: "external-change-banner",
-					Style: core.Style{
-						Direction:  core.Row,
-						AlignItems: core.AlignCenter,
-						Padding:    core.Symmetric(8, 16),
-						Gap:        12,
-						FlexShrink: 0,
-					},
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Background:  colors.Inset(),
-							Borders:     core.Edges{Bottom: 1},
-							BorderColor: colors.Border(),
-						}
-					},
-					Children: []core.Node{
-						core.Icon{
-							SVG: lucide.RefreshCw(),
-							StyleFunc: func() core.Style {
-								return core.Style{Width: core.Pt(iconStandard), Height: core.Pt(iconStandard), Color: colors.Text(), FlexShrink: 0}
-							},
+	// External disk change banner.
+	externalBanner := core.Show{
+		When: st.DocExternalChanged.Get,
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				TestID: "external-change-banner",
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Padding:    core.Symmetric(8, 16),
+					Gap:        12,
+					FlexShrink: core.Shrink(0),
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background:  colors.Inset(),
+						Borders:     core.Edges{Bottom: 1},
+						BorderColor: colors.Border(),
+					}
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.RefreshCw(),
+						StyleFunc: func() core.Style {
+							return core.Style{Width: core.Pt(iconStandard), Height: core.Pt(iconStandard), Color: colors.Text(), FlexShrink: core.Shrink(0)}
 						},
-						core.Text{
-							ContentFunc: func() string { return locales.ExternalChangedBanner(cx) },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13, Color: colors.Text(), FlexGrow: 1, FlexShrink: 1}
-							},
-						},
-						nsui.Button{
-							TestID:   "banner-reload-btn",
-							TextFunc: func() string { return locales.ReloadFromDisk(cx) },
-							Variant:  nsui.ButtonPrimary,
-							Size:     nsui.SizeSmall,
-							OnPress:  st.ReloadCurrent,
-						},
-						toolbarIcon{
-							Icon:    lucide.X,
-							Label:   func() string { return locales.Close(cx) },
-							Size:    28,
-							OnPress: func() { st.DocExternalChanged.Set(false) },
-						}.render(cx),
 					},
-				}
+					core.Text{
+						ContentFunc: func() string { return locales.ExternalChangedBanner(cx) },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13, Color: colors.Text(), FlexGrow: 1, FlexShrink: core.Shrink(1)}
+						},
+					},
+					nsui.Button{
+						TestID:   "banner-reload-btn",
+						TextFunc: func() string { return locales.ReloadFromDisk(cx) },
+						Variant:  nsui.ButtonPrimary,
+						Size:     nsui.SizeSmall,
+						OnPress:  st.ReloadCurrent,
+					},
+					toolbarIcon{
+						Icon:    lucide.X,
+						Label:   func() string { return locales.Close(cx) },
+						Size:    28,
+						OnPress: func() { st.DocExternalChanged.Set(false) },
+					}.render(cx),
+				},
+			}
 		},
 	}
 
@@ -578,7 +652,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -594,7 +668,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 			core.View{
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinWidth:   core.Pt(0),
 					MinHeight:  core.Pt(0),
 				},
@@ -609,7 +683,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 								Axis:   base.Horizontal,
 								Style: core.Style{
 									FlexGrow:   1,
-									FlexShrink: 1,
+									FlexShrink: core.Shrink(1),
 									MinWidth:   core.Pt(0),
 									MinHeight:  core.Pt(0),
 								},
@@ -618,7 +692,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 										MinSize: 220,
 										Style: core.Style{
 											FlexGrow:   1,
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 											MinHeight:  core.Pt(0),
 										},
@@ -628,7 +702,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 										MinSize: 220,
 										Style: core.Style{
 											FlexGrow:   1,
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 											MinHeight:  core.Pt(0),
 										},
@@ -649,7 +723,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 		TestID: "document-view",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -875,12 +949,12 @@ func deleteDialog(cx *core.Scope, st *AppState) core.Node {
 				Variant:  nsui.ButtonOutline,
 				OnPress:  func() { st.DeleteTarget.Set("") },
 			},
-				{
-					TestID:   "delete-confirm",
-					TextFunc: func() string { return locales.DeleteFile(cx) },
-					Variant:  nsui.ButtonDanger,
-					OnPress:  st.ConfirmDeleteTarget,
-				},
+			{
+				TestID:   "delete-confirm",
+				TextFunc: func() string { return locales.DeleteFile(cx) },
+				Variant:  nsui.ButtonDanger,
+				OnPress:  st.ConfirmDeleteTarget,
+			},
 		},
 	}
 }
@@ -924,12 +998,12 @@ func conflictDialog(cx *core.Scope, st *AppState) core.Node {
 				Variant:  nsui.ButtonSecondary,
 				OnPress:  st.ReloadCurrent,
 			},
-				{
-					TestID:   "conflict-overwrite",
-					TextFunc: func() string { return locales.ConflictOverwrite(cx) },
-					Variant:  nsui.ButtonDanger,
-					OnPress:  func() { st.SaveCurrent(true) },
-				},
+			{
+				TestID:   "conflict-overwrite",
+				TextFunc: func() string { return locales.ConflictOverwrite(cx) },
+				Variant:  nsui.ButtonDanger,
+				OnPress:  func() { st.SaveCurrent(true) },
+			},
 		},
 	}
 }
@@ -947,7 +1021,7 @@ func docInfoDialog(cx *core.Scope, st *AppState) core.Node {
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: label,
-					StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: colors.Muted(), FlexShrink: 0} },
+					StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: colors.Muted(), FlexShrink: core.Shrink(0)} },
 				},
 				core.Text{
 					ContentFunc: value,
@@ -956,7 +1030,7 @@ func docInfoDialog(cx *core.Scope, st *AppState) core.Node {
 						s := core.Style{
 							FontSize:   13,
 							Color:      colors.Text(),
-							FlexShrink: 1,
+							FlexShrink: core.Shrink(1),
 							TextAlign:  core.TextAlignEnd,
 						}
 						if numeric {
@@ -1082,7 +1156,7 @@ func shortcutsDialog(cx *core.Scope, st *AppState) core.Node {
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
 						Gap:        4,
-						FlexShrink: 0,
+						FlexShrink: core.Shrink(0),
 					},
 					Children: caps,
 				},

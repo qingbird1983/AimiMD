@@ -102,7 +102,7 @@ func (s selectField[T]) Render(cx *core.Scope) core.Node {
 			core.Text{
 				MaxLines:    1,
 				ContentFunc: chosenLabel,
-				Style:       nsui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: 1}),
+				Style:       nsui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}),
 				StyleFunc: func() core.Style {
 					if hasValue() {
 						return core.Style{Color: colors.Text()}
@@ -121,7 +121,7 @@ func (s selectField[T]) Render(cx *core.Scope) core.Node {
 						Width:      core.Pt(14),
 						Height:     core.Pt(14),
 						Color:      colors.Muted(),
-						FlexShrink: 0,
+						FlexShrink: core.Shrink(0),
 						Transform:  core.Transform{Rotate: rot},
 						Transition: chevronRotateTransition,
 					}
@@ -176,7 +176,7 @@ func (s selectField[T]) Render(cx *core.Scope) core.Node {
 				core.Text{
 					Content:  o.Label,
 					MaxLines: 1,
-					Style:    nsui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: 1}),
+					Style:    nsui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}),
 					StyleFunc: func() core.Style {
 						w := core.FontWeightNormal
 						if isSelected() {
@@ -198,7 +198,7 @@ func (s selectField[T]) Render(cx *core.Scope) core.Node {
 									Width:      core.Pt(13),
 									Height:     core.Pt(13),
 									Color:      colors.Muted(),
-									FlexShrink: 0,
+									FlexShrink: core.Shrink(0),
 								}
 							},
 						}
@@ -260,7 +260,7 @@ func (s selectField[T]) Render(cx *core.Scope) core.Node {
 			core.Scroll{
 				Style: core.Style{
 					MaxHeight:  core.Pt(312),
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinHeight:  core.Pt(0),
 				},
 				Children: []core.Node{

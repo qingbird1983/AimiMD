@@ -1,4 +1,4 @@
-// Command AimiMD is a local-first Markdown reader and editor built with NSGo v0.4.0.
+// Command AimiMD is a local-first Markdown reader and editor built with NSGo v0.4.1.
 package main
 
 import (

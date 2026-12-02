@@ -115,7 +115,7 @@ func windowControls(cx *core.Scope) core.Node {
 						Width:      core.Pt(iconStandard),
 						Height:     core.Pt(iconStandard),
 						Color:      colors.Muted(),
-						FlexShrink: 0,
+						FlexShrink: core.Shrink(0),
 						GroupStyle: &core.GroupStyle{
 							Hover:  &core.Style{Color: core.RGB(0xffffff)},
 							Active: &core.Style{Color: core.RGB(0xffffff)},
@@ -132,7 +132,7 @@ func windowControls(cx *core.Scope) core.Node {
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
 			Gap:        4,
-			FlexShrink: 0,
+			FlexShrink: core.Shrink(0),
 		},
 		Children: []core.Node{
 			toolbarIcon{

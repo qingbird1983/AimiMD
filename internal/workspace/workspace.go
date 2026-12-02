@@ -70,8 +70,9 @@ func TrimMarkdownExt(name string) string {
 	return base
 }
 
-// Scan recursively reads root into a Workspace tree containing directories and
-// Markdown files, skipping hidden entries and node_modules.
+// Scan recursively reads root into a Workspace tree containing only folders
+// that hold Markdown somewhere below them and the Markdown files themselves,
+// skipping hidden entries and node_modules.
 func Scan(root string) (*Workspace, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -124,6 +125,10 @@ func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []strin
 
 		if de.IsDir() {
 			children, subMD, subPreviews := scanDir(root, full, byPath)
+			if subMD == 0 {
+				// Nothing readable lives below it: keep it out of the tree.
+				continue
+			}
 			entry := &Entry{
 				Name:          name,
 				DisplayName:   name,
@@ -342,6 +347,97 @@ func Rename(oldPath, newName string) (string, error) {
 		return "", err
 	}
 	return newPath, nil
+}
+
+// Duplicate copies src to a "name 副本" sibling, preserving the extension,
+// and returns the new path.
+func Duplicate(src string) (string, error) {
+	info, err := os.Stat(src)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(src)
+	base := filepath.Base(src)
+	stem, ext := base, ""
+	if !info.IsDir() {
+		ext = filepath.Ext(base)
+		stem = strings.TrimSuffix(base, ext)
+	}
+	var target string
+	for i := 1; i < 10000 && target == ""; i++ {
+		name := stem + " 副本"
+		if i > 1 {
+			name += " " + itoa(i)
+		}
+		candidate := filepath.Join(dir, name+ext)
+		if _, err := os.Stat(candidate); os.IsNotExist(err) {
+			target = candidate
+		}
+	}
+	if target == "" {
+		return "", ErrAlreadyExists
+	}
+	if info.IsDir() {
+		if err := copyDir(src, target); err != nil {
+			return "", err
+		}
+	} else {
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(target, data, info.Mode().Perm()); err != nil {
+			return "", err
+		}
+	}
+	return target, nil
+}
+
+func copyDir(src, dst string) error {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	if err := os.Mkdir(dst, 0o755); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		s := filepath.Join(src, e.Name())
+		d := filepath.Join(dst, e.Name())
+		if e.IsDir() {
+			if err := copyDir(s, d); err != nil {
+				return err
+			}
+			continue
+		}
+		data, err := os.ReadFile(s)
+		if err != nil {
+			return err
+		}
+		perm := os.FileMode(0o644)
+		if info, err := e.Info(); err == nil {
+			perm = info.Mode().Perm()
+		}
+		if err := os.WriteFile(d, data, perm); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Move moves src into destDir, keeping its name.
+func Move(src, destDir string) (string, error) {
+	if strings.EqualFold(filepath.Clean(filepath.Dir(src)), filepath.Clean(destDir)) {
+		return src, nil
+	}
+	target := filepath.Join(destDir, filepath.Base(src))
+	if _, err := os.Stat(target); err == nil {
+		return "", ErrAlreadyExists
+	}
+	if err := os.Rename(src, target); err != nil {
+		return "", err
+	}
+	return target, nil
 }
 
 // ReadHead reads up to maxBytes from path and decodes it to UTF-8 for fast

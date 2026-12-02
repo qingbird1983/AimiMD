@@ -14,142 +14,9 @@ import (
 	"aimimd/locales"
 )
 
-// SidebarWorkspaceHeader builds the top workspace switcher placed inside the
-// sidebar (AimiMD › current library name, Quiet.md style).
-func SidebarWorkspaceHeader(cx *core.Scope, st *AppState) core.Node {
-	colors := nsui.ColorsOf(cx)
-
-	return core.View{
-		Style: core.Style{
-			Padding:    core.Edges{Left: chromeInset, Right: chromeInset, Top: 4, Bottom: 8},
-			FlexShrink: 0,
-		},
-		Children: []core.Node{
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				sess := st.Session.Get()
-				ws := st.Workspace.Get()
-				tr := locales.For(cx)
-
-				var items []core.Node
-				items = append(items,
-					nsui.MenuItem{
-						TestID:   "ws-menu-open-folder",
-						Text:     tr.OpenFolder(),
-						Icon:     lucide.FolderOpen,
-						OnSelect: st.PickWorkspaceDialog,
-					},
-					nsui.MenuItem{
-						TestID:   "ws-menu-open-file",
-						Text:     tr.OpenFile(),
-						Icon:     lucide.FileText,
-						OnSelect: st.PickFileDialog,
-					},
-				)
-
-				if len(sess.RecentWorkspaces) > 0 {
-					items = append(items,
-						nsui.MenuSeparator{},
-						nsui.MenuLabel{Text: tr.RecentWorkspaces()},
-					)
-					for _, p := range sess.RecentWorkspaces {
-						pathCopy := p
-						isCurrent := ws != nil && strings.EqualFold(filepath.Clean(ws.Root), filepath.Clean(pathCopy))
-						items = append(items, nsui.MenuItem{
-							Text:     filepath.Base(pathCopy),
-							Icon:     lucide.Folder,
-							Checked:  func() bool { return isCurrent },
-							OnSelect: func() { st.OpenWorkspace(pathCopy) },
-						})
-					}
-				}
-
-				return nsui.Menu{
-					TestID: "workspace-switcher",
-					Label:  tr.SwitchWorkspace(),
-					Trigger: nsui.Button{
-						Variant: nsui.ButtonGhost,
-						Style:   core.Style{Width: core.Pct(100)},
-					},
-						Face: core.View{
-							Style: core.Style{
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifySpaceBetween,
-								Width:          core.Pct(100),
-								Height:         core.Pt(treeRowHeight),
-								Padding:        core.Symmetric(0, 8),
-								CornerRadius:   8,
-								Gap:            8,
-							},
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Hover:      &core.Style{Background: colors.Hover()},
-									Active:     &core.Style{Background: colors.Pressed()},
-									Transition: hoverTransition,
-								}
-							},
-							Children: []core.Node{
-								core.View{
-									Style: core.Style{
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										Gap:        4,
-										FlexGrow:   1,
-										FlexShrink: 1,
-										MinWidth:   core.Pt(0),
-									},
-									Children: []core.Node{
-										core.Text{
-											Content: tr.AppName(),
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   13,
-													FontWeight: core.FontWeightSemibold,
-													Color:      colors.Text(),
-												}
-											},
-										},
-										core.Icon{
-											SVG: lucide.ChevronRight(),
-											StyleFunc: func() core.Style {
-												return core.Style{Width: core.Pt(iconInline), Height: core.Pt(iconInline), Color: colors.Faint(), FlexShrink: 0}
-											},
-										},
-										core.Text{
-											MaxLines: 1,
-											ContentFunc: func() string {
-												if cur := st.Workspace.Get(); cur != nil {
-													return cur.Name
-												}
-												return locales.NoWorkspaceOpened(cx)
-											},
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   13,
-													Color:      colors.Muted(),
-													FlexShrink: 1,
-												}
-											},
-										},
-									},
-								},
-								core.Icon{
-									SVG: lucide.ChevronsUpDown(),
-									StyleFunc: func() core.Style {
-										return core.Style{Width: core.Pt(iconInline), Height: core.Pt(iconInline), Color: colors.Faint(), FlexShrink: 0}
-									},
-								},
-							},
-						},
-					Children: items,
-				}
-			}),
-		},
-	}
-}
-
-// SidebarTree builds the virtualized workspace file tree with Quiet.md-style
-// light-gray pill selection and per-row context menus.
+// SidebarTree builds the virtualized project trees. Project roots are
+// headings; a folder's glyph becomes its disclosure chevron on hover, and the
+// row actions (+ for folders, ... for every row) appear only while hovered.
 func SidebarTree(cx *core.Scope, st *AppState) core.Node {
 	colors := nsui.ColorsOf(cx)
 
@@ -157,296 +24,584 @@ func SidebarTree(cx *core.Scope, st *AppState) core.Node {
 		return st.VisibleTreeRows()
 	}, func(a, b []FlattenedTreeRow) bool { return false })
 
+	buildRow := func(cx *core.Scope, index func() int) core.Node {
+		itemAt := func() (FlattenedTreeRow, bool) {
+			list := rows.Get()
+			idx := index()
+			if idx < 0 || idx >= len(list) {
+				return FlattenedTreeRow{}, false
+			}
+			return list[idx], true
+		}
+
+		it, hasItem := itemAt()
+		isRoot := hasItem && it.IsRoot
+		isDir := hasItem && it.Entry.IsDir
+
+		isSelected := func() bool {
+			cur, ok := itemAt()
+			if !ok {
+				return false
+			}
+			switch st.Page.Get() {
+			case PageDocument:
+				if doc := st.Doc.Get(); doc != nil {
+					return strings.EqualFold(filepath.Clean(doc.Path), filepath.Clean(cur.Entry.Path))
+				}
+			case PageLibrary:
+				if cur.Entry.IsDir {
+					return strings.EqualFold(filepath.Clean(st.CurrentFolder.Get()), filepath.Clean(cur.Entry.Path))
+				}
+			}
+			return false
+		}
+
+		isDirtyRow := func() bool {
+			cur, ok := itemAt()
+			if !ok || cur.Entry.IsDir || !st.DocDirty.Get() {
+				return false
+			}
+			doc := st.Doc.Get()
+			return doc != nil && strings.EqualFold(filepath.Clean(doc.Path), filepath.Clean(cur.Entry.Path))
+		}
+
+		var moveChildren []core.Node
+		if hasItem {
+			src := it.Entry.Path
+			for _, dir := range st.FolderChoices(src) {
+				target := dir
+				moveChildren = append(moveChildren, nsui.MenuItem{
+					Text:     target.DisplayName,
+					Icon:     lucide.Folder,
+					OnSelect: func() { st.MoveEntryTo(src, target.Path) },
+				})
+			}
+		}
+
+		// One menu for the right click and the row's hover "..." button.
+		var menuChildren []core.Node
+		if isRoot {
+			menuChildren = []core.Node{
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.OpenProject(cx) },
+					Icon:     lucide.FolderOpen,
+					OnSelect: func() { st.OpenFolderInWorkspace(it.Entry.Path) },
+				},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.RevealInExplorer(cx) },
+					Icon:     lucide.FolderSearch,
+					OnSelect: func() {
+						if desktop.IsAvailable(cx) {
+							desktop.RevealFile(cx, it.Entry.Path, nil)
+						}
+					},
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.NewFile(cx) },
+					Icon:     lucide.FilePlus,
+					OnSelect: func() { st.OpenPromptNewFile(it.Entry.Path) },
+				},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.NewFolder(cx) },
+					Icon:     lucide.FolderPlus,
+					OnSelect: func() { st.OpenPromptNewFolder(it.Entry.Path) },
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.Refresh(cx) },
+					Icon:     lucide.RefreshCw,
+					OnSelect: func() { st.RefreshProjectRoot(it.Entry.Path) },
+				},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.CopyPath(cx) },
+					Icon:     lucide.Copy,
+					OnSelect: func() { st.CopyPath(it.Entry.Path) },
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.RemoveProject(cx) },
+					Icon:     lucide.X,
+					Variant:  nsui.MenuItemDanger,
+					OnSelect: func() { st.RemoveWorkspaceRoot(it.Entry.Path) },
+				},
+			}
+		} else {
+			menuChildren = []core.Node{
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.NewFile(cx) },
+					Icon:     lucide.FilePlus,
+					OnSelect: func() {
+						dir := it.Entry.Path
+						if !it.Entry.IsDir {
+							dir = filepath.Dir(dir)
+						}
+						st.OpenPromptNewFile(dir)
+					},
+				},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.NewFolder(cx) },
+					Icon:     lucide.FolderPlus,
+					OnSelect: func() {
+						dir := it.Entry.Path
+						if !it.Entry.IsDir {
+							dir = filepath.Dir(dir)
+						}
+						st.OpenPromptNewFolder(dir)
+					},
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.DuplicateEntry(cx) },
+					Icon:     lucide.Copy,
+					OnSelect: func() { st.DuplicateEntry(it.Entry.Path) },
+				},
+				nsui.Submenu{
+					Text:     locales.MoveTo(cx),
+					Back:     locales.BackToParent(cx),
+					Children: moveChildren,
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.CopyPath(cx) },
+					Icon:     lucide.Copy,
+					OnSelect: func() { st.CopyPath(it.Entry.Path) },
+				},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.RevealInExplorer(cx) },
+					Icon:     lucide.FolderOpen,
+					OnSelect: func() {
+						if desktop.IsAvailable(cx) {
+							desktop.RevealFile(cx, it.Entry.Path, nil)
+						}
+					},
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.RenameFile(cx) },
+					Icon:     lucide.Pencil,
+					OnSelect: func() { st.OpenPromptRename(it.Entry.Path) },
+				},
+				nsui.MenuSeparator{},
+				nsui.MenuItem{
+					TextFunc: func() string { return locales.DeleteFile(cx) },
+					Icon:     lucide.Trash,
+					Variant:  nsui.MenuItemDanger,
+					OnSelect: func() { st.DeleteTarget.Set(it.Entry.Path) },
+				},
+			}
+		}
+
+		nameText := func() core.Node {
+			return core.Text{
+				MaxLines: 1,
+				ContentFunc: func() string {
+					if cur, ok := itemAt(); ok {
+						return cur.Entry.DisplayName
+					}
+					return ""
+				},
+				StyleFunc: func() core.Style {
+					col := colors.Muted()
+					weight := core.FontWeightNormal
+					grow := float32(1)
+					if isRoot {
+						col = colors.Text()
+						weight = core.FontWeightSemibold
+						grow = 0
+					} else if isSelected() {
+						col = colors.Text()
+						weight = core.FontWeightMedium
+					}
+					// Root names let the chevron sit right after the text;
+					// other rows reserve room for the hover actions.
+					right := core.Points(0)
+					if !isRoot {
+						right = 28
+						if isDir {
+							right = 52
+						}
+					}
+					return core.Style{
+						FontSize:   13,
+						Color:      col,
+						FontWeight: weight,
+						FlexGrow:   grow,
+						FlexShrink: core.Shrink(1),
+						Padding:    core.Edges{Right: right},
+						GroupStyle: &core.GroupStyle{
+							Hover: &core.Style{Color: colors.Text()},
+						},
+					}
+				},
+			}
+		}
+
+		iconSlot := func() core.Node {
+			return base.Button{
+				Label: "Toggle folder",
+				OnPress: func(core.PressEvent) {
+					cur, ok := itemAt()
+					if !ok {
+						return
+					}
+					if cur.Entry.IsDir {
+						st.ToggleDir(cur.Entry.Path)
+					} else {
+						st.OpenDocument(cur.Entry.Path)
+					}
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Position:       core.Relative,
+						Width:          core.Pt(iconStandard),
+						Height:         core.Pt(iconStandard),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						FlexShrink:     core.Shrink(0),
+					}
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVGFunc: func() *core.SVG {
+							cur, ok := itemAt()
+							if !ok {
+								return nil
+							}
+							if cur.Entry.IsDir {
+								if cur.Expanded {
+									return lucide.FolderOpen()
+								}
+								return lucide.Folder()
+							}
+							return lucide.FileText()
+						},
+						StyleFunc: func() core.Style {
+							col := colors.Faint()
+							if isSelected() {
+								col = colors.Text()
+							}
+							s := core.Style{
+								Position: core.Absolute,
+								Top:      core.Pt(0),
+								Left:     core.Pt(0),
+								Width:    core.Pt(iconStandard),
+								Height:   core.Pt(iconStandard),
+								Color:    col,
+							}
+							cur, ok := itemAt()
+							if ok && cur.Entry.IsDir && len(cur.Entry.Children) > 0 {
+								s.GroupStyle = &core.GroupStyle{
+									Hover: &core.Style{Opacity: core.Alpha(0)},
+								}
+							}
+							return s
+						},
+					},
+					core.Icon{
+						SVGFunc: func() *core.SVG {
+							cur, ok := itemAt()
+							if !ok || !cur.Entry.IsDir || len(cur.Entry.Children) == 0 {
+								return nil
+							}
+							if cur.Expanded {
+								return lucide.ChevronDown()
+							}
+							return lucide.ChevronRight()
+						},
+						StyleFunc: func() core.Style {
+							s := core.Style{
+								Position: core.Absolute,
+								Top:      core.Pt((iconStandard - iconInline) / 2),
+								Left:     core.Pt((iconStandard - iconInline) / 2),
+								Width:    core.Pt(iconInline),
+								Height:   core.Pt(iconInline),
+								Color:    colors.Muted(),
+								Opacity:  core.Alpha(0),
+							}
+							cur, ok := itemAt()
+							if ok && cur.Entry.IsDir && len(cur.Entry.Children) > 0 {
+								s.GroupStyle = &core.GroupStyle{
+									Hover: &core.Style{Opacity: core.Alpha(1), Color: colors.Text()},
+								}
+							}
+							return s
+						},
+					},
+				},
+			}
+		}
+
+		rootChevron := func() core.Node {
+			return base.Button{
+				Label: "Toggle project",
+				OnPress: func(core.PressEvent) {
+					if cur, ok := itemAt(); ok {
+						st.ToggleDir(cur.Entry.Path)
+					}
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:          core.Pt(iconStandard),
+						Height:         core.Pt(iconStandard),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						CornerRadius:   5,
+						FlexShrink:     core.Shrink(0),
+						Hover:          &core.Style{Background: colors.Hover()},
+					}
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVGFunc: func() *core.SVG {
+							if cur, ok := itemAt(); ok && cur.Expanded {
+								return lucide.ChevronDown()
+							}
+							return lucide.ChevronRight()
+						},
+						Style: core.Style{
+							Width:  core.Pt(iconInline),
+							Height: core.Pt(iconInline),
+							Color:  colors.Faint(),
+						},
+					},
+				},
+			}
+		}
+
+		// Row actions float at the row's end and fade in with the row's hover.
+		rowActions := core.View{
+			Style: core.Style{
+				Position:   core.Absolute,
+				Top:        core.Pt(0),
+				Bottom:     core.Pt(0),
+				Right:      core.Pt(4),
+				Direction:  core.Row,
+				AlignItems: core.AlignCenter,
+				Gap:        2,
+				Opacity:    core.Alpha(0),
+				GroupStyle: &core.GroupStyle{Hover: &core.Style{Opacity: core.Alpha(1)}},
+			},
+			Children: []core.Node{
+				core.Show{
+					When: func() bool { return isDir && !isRoot },
+					Then: func(cx *core.Scope) core.Node {
+						return toolbarIcon{
+							TestID:  "tree-add",
+							Icon:    lucide.Plus,
+							Label:   func() string { return locales.NewFile(cx) },
+							Size:    22,
+							OnPress: func() { st.OpenPromptNewFile(it.Entry.Path) },
+						}.render(cx)
+					},
+				},
+				nsui.Menu{
+					TestID:    "tree-more",
+					LabelFunc: func() string { return locales.More(cx) },
+					Trigger: nsui.Button{
+						Variant: nsui.ButtonGhost,
+						Style:   core.Style{Width: core.Pt(22), Height: core.Pt(22), CornerRadius: 5},
+					},
+					Face: core.View{
+						Style: core.Style{
+							Width:          core.Pt(22),
+							Height:         core.Pt(22),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG:   lucide.Ellipsis(),
+								Style: core.Style{Width: core.Pt(iconInline), Height: core.Pt(iconInline), Color: colors.Muted()},
+							},
+						},
+					},
+					Children: menuChildren,
+				},
+			},
+		}
+
+		rowButton := base.Button{
+			TestID: "tree-row",
+			OnPress: func(core.PressEvent) {
+				cur, ok := itemAt()
+				if !ok {
+					return
+				}
+				if cur.Entry.IsDir {
+					st.OpenFolderInWorkspace(cur.Entry.Path)
+				} else {
+					st.OpenDocument(cur.Entry.Path)
+				}
+			},
+			StyleFunc: func() core.Style {
+				indent := core.Points(8)
+				if hasItem && !isRoot && it.Depth > 1 {
+					// The first level under a project lines up with the
+					// project name; deeper levels keep the usual 14 step.
+					indent += core.Points(it.Depth-1) * treeIndentStep
+				}
+				bg := core.Color(0)
+				if isSelected() {
+					bg = colors.Hover()
+				}
+				margin := core.Edges{}
+				if isRoot && index() > 0 {
+					// Two highlighted project rows stay 2pt apart (1 gap + 1 margin).
+					margin.Top = 1
+				}
+				return core.Style{
+					Group:        "tree-row",
+					Margin:       margin,
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Width:        core.Pct(100),
+					Height:       core.Pt(treeRowHeight),
+					Padding:      core.Edges{Left: indent, Right: 8},
+					Gap:          6,
+					CornerRadius: 9,
+					Background:   bg,
+					Hover:        &core.Style{Background: colors.Hover()},
+					Active:       &core.Style{Background: colors.Pressed()},
+					FocusVisible: focusRing(cx),
+					Transition:   hoverTransition,
+				}
+			},
+			Children: []core.Node{
+				core.Show{
+					When: func() bool { return !isRoot },
+					Then: func(cx *core.Scope) core.Node { return iconSlot() },
+				},
+				core.Show{
+					When: func() bool { return isRoot },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{
+								Direction:  core.Row,
+								AlignItems: core.AlignCenter,
+								Gap:        2,
+								FlexGrow:   1,
+								FlexShrink: core.Shrink(1),
+								MinWidth:   core.Pt(0),
+							},
+							Children: []core.Node{nameText(), rootChevron()},
+						}
+					},
+				},
+				core.Show{
+					When: func() bool { return !isRoot },
+					Then: func(cx *core.Scope) core.Node { return nameText() },
+				},
+				core.Show{
+					When: isDirtyRow,
+					Then: func(cx *core.Scope) core.Node { return unsavedDot(cx) },
+				},
+				rowActions,
+			},
+		}
+
+		return nsui.ContextMenu{
+			Trigger:  rowButton,
+			Children: menuChildren,
+		}
+	}
+
 	return core.View{
 		TestID: "sidebar-tree-wrap",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinHeight:  core.Pt(0),
 			Padding:    core.Symmetric(0, chromeInset),
 		},
 		Children: []core.Node{
-			core.List{
-				TestID:        "sidebar-tree",
-				Count:         func() int { return len(rows.Get()) },
-				Key:           func(i int) any { return i },
-				Gap:           2,
-				EstimatedSize: treeRowHeight,
-				Empty: core.Show{
-					When: func() bool { return st.Workspace.Get() != nil },
-					Then: func(cx *core.Scope) core.Node {
-						return core.View{
-							Style: core.Style{Padding: core.Symmetric(12, 8)},
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				list := rows.Get()
+				if len(list) == 0 {
+					return emptySidebar(cx)
+				}
+				var groups []core.Node
+				for start := 0; start < len(list); {
+					end := start + 1
+					for end < len(list) && !list[end].IsRoot {
+						end++
+					}
+					rootIndex := start
+					childStart := start + 1
+					count := end - childStart
+					group := core.View{
+						Style: core.Style{
+							Direction:  core.Column,
+							FlexShrink: core.Shrink(1),
+							MinHeight:  core.Pt(0),
+						},
+						Children: []core.Node{
+							buildRow(cx, func() int { return rootIndex }),
+						},
+					}
+					if count > 0 {
+						group.Children = append(group.Children, core.View{
+							Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 							Children: []core.Node{
-								core.Text{
-									ContentFunc: func() string { return locales.EmptyFolderTitle(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: colors.Faint()}
+								core.List{
+									TestID: "sidebar-tree",
+									Count:  func() int { return count },
+									Key: func(i int) any {
+										l := rows.Get()
+										gi := childStart + i
+										if gi >= 0 && gi < len(l) {
+											return l[gi].Entry.Path
+										}
+										return i
+									},
+									Gap:           1,
+									EstimatedSize: treeRowHeight,
+									Style:         core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+									Row: func(cx *core.Scope, row core.ListRow) core.Node {
+										return buildRow(cx, func() int { return childStart + row.Index() })
 									},
 								},
 							},
-						}
+						})
+					}
+					groups = append(groups, group)
+					start = end
+				}
+				return core.View{
+					Style: core.Style{
+						Direction:  core.Column,
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						MinHeight:  core.Pt(0),
 					},
+					Children: groups,
+				}
+			}),
+		},
+	}
+}
+
+// emptySidebar guides the first launch: open a folder or drop one on the tree.
+func emptySidebar(cx *core.Scope) core.Node {
+	colors := nsui.ColorsOf(cx)
+	return core.View{
+		Style: core.Style{
+			Direction:  core.Column,
+			AlignItems: core.AlignStart,
+			Gap:        6,
+			Padding:    core.Edges{Left: 8, Right: 8, Top: 16, Bottom: 8},
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: func() string { return locales.EmptySidebarTitle(cx) },
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: colors.Text()}
 				},
-				Style: core.Style{
-					FlexGrow:   1,
-					FlexShrink: 1,
-					MinHeight:  core.Pt(0),
-				},
-				Row: func(cx *core.Scope, row core.ListRow) core.Node {
-					itemAt := func() (FlattenedTreeRow, bool) {
-						list := rows.Get()
-						idx := row.Index()
-						if idx < 0 || idx >= len(list) {
-							return FlattenedTreeRow{}, false
-						}
-						return list[idx], true
-					}
-
-					isSelected := func() bool {
-						it, ok := itemAt()
-						if !ok {
-							return false
-						}
-						page := st.Page.Get()
-						if page == PageDocument {
-							if doc := st.Doc.Get(); doc != nil {
-								return strings.EqualFold(filepath.Clean(doc.Path), filepath.Clean(it.Entry.Path))
-							}
-						}
-						if page == PageLibrary && it.Entry.IsDir {
-							return strings.EqualFold(filepath.Clean(st.CurrentFolder.Get()), filepath.Clean(it.Entry.Path))
-						}
-						return false
-					}
-
-					isDirtyRow := func() bool {
-						it, ok := itemAt()
-						if !ok || it.Entry.IsDir || !st.DocDirty.Get() {
-							return false
-						}
-						doc := st.Doc.Get()
-						return doc != nil && strings.EqualFold(filepath.Clean(doc.Path), filepath.Clean(it.Entry.Path))
-					}
-
-					rowButton := base.Button{
-						TestID: "tree-row",
-						OnPress: func(core.PressEvent) {
-							it, ok := itemAt()
-							if !ok {
-								return
-							}
-							if it.Entry.IsDir {
-								if !it.Expanded {
-									st.ToggleDir(it.Entry.Path)
-								}
-								st.OpenFolderInWorkspace(it.Entry.Path)
-							} else {
-								st.OpenDocument(it.Entry.Path)
-							}
-						},
-						StyleFunc: func() core.Style {
-							it, ok := itemAt()
-							indent := core.Points(8)
-							if ok {
-								indent += core.Points(it.Depth) * treeIndentStep
-							}
-							bg := core.Color(0)
-							if isSelected() {
-								bg = colors.Hover()
-							}
-							return core.Style{
-								Group:        "tree-row",
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Width:        core.Pct(100),
-								Height:       core.Pt(treeRowHeight),
-								Padding:      core.Edges{Left: indent, Right: 8},
-								Gap:          8,
-								CornerRadius: 8,
-								Background:   bg,
-								Hover:        &core.Style{Background: colors.Hover()},
-								Active:       &core.Style{Background: colors.Pressed()},
-								FocusVisible: focusRing(cx),
-								Transition:   hoverTransition,
-							}
-						},
-						Children: []core.Node{
-							// Folder disclosure chevron + file/folder glyph grouped tightly
-							// so top-level files stay visually aligned with top-level folders.
-							core.View{
-								Style: core.Style{
-									Direction:  core.Row,
-									AlignItems: core.AlignCenter,
-									Gap:        4,
-									FlexShrink: 0,
-								},
-								Children: []core.Node{
-									base.Button{
-										Label: "Toggle folder",
-										OnPress: func(core.PressEvent) {
-											if it, ok := itemAt(); ok && it.Entry.IsDir {
-												st.ToggleDir(it.Entry.Path)
-											}
-										},
-										Style: core.Style{
-											Width:          core.Pt(iconInline),
-											Height:         core.Pt(iconStandard),
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											FlexShrink:     0,
-										},
-										Children: []core.Node{
-											core.Icon{
-												SVGFunc: func() *core.SVG {
-													it, ok := itemAt()
-													if !ok || !it.Entry.IsDir {
-														return nil
-													}
-													if it.Expanded {
-														return lucide.ChevronDown()
-													}
-													return lucide.ChevronRight()
-												},
-												StyleFunc: func() core.Style {
-													return core.Style{Width: core.Pt(iconInline), Height: core.Pt(iconInline), Color: colors.Faint()}
-												},
-											},
-										},
-									},
-									core.Icon{
-										SVGFunc: func() *core.SVG {
-											it, ok := itemAt()
-											if !ok {
-												return nil
-											}
-											if it.Entry.IsDir {
-												if it.Expanded {
-													return lucide.FolderOpen()
-												}
-												return lucide.Folder()
-											}
-											return lucide.FileText()
-										},
-										StyleFunc: func() core.Style {
-											col := colors.Faint()
-											if isSelected() {
-												col = colors.Text()
-											}
-											return core.Style{
-												Width:      core.Pt(iconStandard),
-												Height:     core.Pt(iconStandard),
-												Color:      col,
-												FlexShrink: 0,
-												GroupStyle: &core.GroupStyle{
-													Hover: &core.Style{Color: colors.Text()},
-												},
-											}
-										},
-									},
-								},
-							},
-							// Display name.
-							core.Text{
-								MaxLines: 1,
-								ContentFunc: func() string {
-									it, ok := itemAt()
-									if !ok {
-										return ""
-									}
-									return it.Entry.DisplayName
-								},
-								StyleFunc: func() core.Style {
-									col := colors.Muted()
-									weight := core.FontWeightNormal
-									if isSelected() {
-										col = colors.Text()
-										weight = core.FontWeightMedium
-									}
-									return core.Style{
-										FontSize:   13,
-										Color:      col,
-										FontWeight: weight,
-										FlexGrow:   1,
-										FlexShrink: 1,
-										GroupStyle: &core.GroupStyle{
-											Hover: &core.Style{Color: colors.Text()},
-										},
-									}
-								},
-							},
-							// Unsaved dot indicator.
-							core.Show{
-								When: isDirtyRow,
-								Then: func(cx *core.Scope) core.Node {
-									return unsavedDot(cx)
-								},
-							},
-						},
-					}
-
-					// Right-click context menu on each tree item.
-					return nsui.ContextMenu{
-						Trigger: rowButton,
-						Children: []core.Node{
-							nsui.MenuItem{
-								TextFunc: func() string { return locales.NewFile(cx) },
-								Icon:     lucide.FilePlus,
-								OnSelect: func() {
-									if it, ok := itemAt(); ok {
-										dir := it.Entry.Path
-										if !it.Entry.IsDir {
-											dir = filepath.Dir(dir)
-										}
-										st.OpenPromptNewFile(dir)
-									}
-								},
-							},
-							nsui.MenuItem{
-								TextFunc: func() string { return locales.NewFolder(cx) },
-								Icon:     lucide.FolderPlus,
-								OnSelect: func() {
-									if it, ok := itemAt(); ok {
-										dir := it.Entry.Path
-										if !it.Entry.IsDir {
-											dir = filepath.Dir(dir)
-										}
-										st.OpenPromptNewFolder(dir)
-									}
-								},
-							},
-							nsui.MenuSeparator{},
-							nsui.MenuItem{
-								TextFunc: func() string { return locales.RenameFile(cx) },
-								Icon:     lucide.Pencil,
-								OnSelect: func() {
-									if it, ok := itemAt(); ok {
-										st.OpenPromptRename(it.Entry.Path)
-									}
-								},
-							},
-							nsui.MenuItem{
-								TextFunc: func() string { return locales.RevealInExplorer(cx) },
-								Icon:     lucide.FolderOpen,
-								OnSelect: func() {
-									if it, ok := itemAt(); ok && desktop.IsAvailable(cx) {
-										desktop.RevealFile(cx, it.Entry.Path, nil)
-									}
-								},
-							},
-							nsui.MenuSeparator{},
-							nsui.MenuItem{
-								TextFunc: func() string { return locales.DeleteFile(cx) },
-								Icon:     lucide.Trash,
-								Variant:  nsui.MenuItemDanger,
-								OnSelect: func() {
-									if it, ok := itemAt(); ok {
-										st.DeleteTarget.Set(it.Entry.Path)
-									}
-								},
-							},
-						},
-					}
+			},
+			core.Text{
+				ContentFunc: func() string { return locales.EmptySidebarHint(cx) },
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 12, Color: colors.Faint()}
 				},
 			},
 		},
@@ -459,7 +614,7 @@ func SidebarFooter(cx *core.Scope, st *AppState) core.Node {
 	colors := nsui.ColorsOf(cx)
 	return core.View{
 		Style: core.Style{
-			Padding: core.Edges{Left: chromeInset, Right: chromeInset, Top: 8, Bottom: 12},
+			Padding: core.Edges{Left: chromeInset, Right: chromeInset, Top: 6, Bottom: 10},
 			Width:   core.Pct(100),
 		},
 		Children: []core.Node{
@@ -485,7 +640,7 @@ func SidebarFooter(cx *core.Scope, st *AppState) core.Node {
 						Height:       core.Pt(treeRowHeight),
 						Padding:      core.Symmetric(0, 8),
 						Gap:          8,
-						CornerRadius: 8,
+						CornerRadius: 9,
 						Background:   bg,
 						Hover:        &core.Style{Background: colors.Hover()},
 						Active:       &core.Style{Background: colors.Pressed()},
@@ -501,7 +656,7 @@ func SidebarFooter(cx *core.Scope, st *AppState) core.Node {
 								Width:      core.Pt(iconStandard),
 								Height:     core.Pt(iconStandard),
 								Color:      colors.Muted(),
-								FlexShrink: 0,
+								FlexShrink: core.Shrink(0),
 								GroupStyle: &core.GroupStyle{
 									Hover: &core.Style{Color: colors.Text()},
 								},

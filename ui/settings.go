@@ -410,7 +410,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -485,7 +485,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 										Width:      core.Pt(iconStandard),
 										Height:     core.Pt(iconStandard),
 										Color:      col,
-										FlexShrink: 0,
+										FlexShrink: core.Shrink(0),
 										GroupStyle: &core.GroupStyle{
 											Hover: &core.Style{Color: colors.Text()},
 										},
@@ -507,7 +507,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 										FontWeight: weight,
 										Color:      col,
 										FlexGrow:   1,
-										FlexShrink: 1,
+										FlexShrink: core.Shrink(1),
 										GroupStyle: &core.GroupStyle{
 											Hover: &core.Style{Color: colors.Text()},
 										},
@@ -524,7 +524,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 							Width:      core.Pt(sidebarDefaultWidth),
 							Height:     core.Pct(100),
 							MinHeight:  core.Pt(0),
-							FlexShrink: 0,
+							FlexShrink: core.Shrink(0),
 							Overflow:   core.Hidden,
 						},
 						Children: []core.Node{
@@ -544,7 +544,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 										Left:  chromeInset + lead,
 										Right: chromeInset,
 									},
-									FlexShrink: 0,
+									FlexShrink: core.Shrink(0),
 								}
 							},
 							Children: []core.Node{
@@ -576,7 +576,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 													Width:      core.Pt(iconStandard),
 													Height:     core.Pt(iconStandard),
 													Color:      colors.Muted(),
-													FlexShrink: 0,
+													FlexShrink: core.Shrink(0),
 													GroupStyle: &core.GroupStyle{
 														Hover: &core.Style{Color: colors.Text()},
 													},
@@ -601,7 +601,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 						core.View{
 							Style: core.Style{
 								Padding:    core.Edges{Left: chromeInset, Right: chromeInset, Top: 4, Bottom: 12},
-								FlexShrink: 0,
+								FlexShrink: core.Shrink(0),
 							},
 							Children: []core.Node{
 								core.View{
@@ -623,7 +623,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 										core.Icon{
 											SVG: lucide.Search(),
 											StyleFunc: func() core.Style {
-												return core.Style{Width: core.Pt(iconStandard), Height: core.Pt(iconStandard), Color: colors.Faint(), FlexShrink: 0}
+												return core.Style{Width: core.Pt(iconStandard), Height: core.Pt(iconStandard), Color: colors.Faint(), FlexShrink: core.Shrink(0)}
 											},
 										},
 										base.Input{
@@ -634,7 +634,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 											Label:       tr.SearchSettings(),
 											Style: core.Style{
 												FlexGrow:   1,
-												FlexShrink: 1,
+												FlexShrink: core.Shrink(1),
 												MinWidth:   core.Pt(0),
 												FontSize:   13,
 											},
@@ -654,7 +654,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 						core.Scroll{
 							Style: core.Style{
 								FlexGrow:   1,
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinHeight:  core.Pt(0),
 							},
 							Children: []core.Node{
@@ -675,7 +675,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 					Style: core.Style{
 						Width:      core.Pt(1),
 						Height:     core.Pct(100),
-						FlexShrink: 0,
+						FlexShrink: core.Shrink(0),
 					},
 					StyleFunc: func() core.Style {
 						return core.Style{Background: colors.Border()}
@@ -697,7 +697,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 									Top:   safe.Top,
 									Right: titleBarRightReserve(cx) + safe.Right,
 								},
-								FlexShrink: 0,
+								FlexShrink: core.Shrink(0),
 							}
 						},
 						Children: []core.Node{
@@ -736,7 +736,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 						core.View{
 							Style: core.Style{
 								FlexGrow:   1,
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 								Gap:        4,
 							},
@@ -745,7 +745,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 					}
 					if item.Control != nil {
 						rowChildren = append(rowChildren, core.View{
-							Style:    core.Style{FlexShrink: 0},
+							Style:    core.Style{FlexShrink: core.Shrink(0)},
 							Children: []core.Node{item.Control},
 						})
 					}
@@ -791,7 +791,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 				detailBody := core.Scroll{
 					Style: core.Style{
 						FlexGrow:   1,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinHeight:  core.Pt(0),
 					},
 					Children: []core.Node{
@@ -911,7 +911,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 					TestID: "settings-surface",
 					Style: core.Style{
 						FlexGrow:   1,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						MinHeight:  core.Pt(0),
 						Overflow:   core.Hidden,
@@ -929,7 +929,7 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 					Style: core.Style{
 						Direction:  core.Row,
 						FlexGrow:   1,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						MinHeight:  core.Pt(0),
 					},

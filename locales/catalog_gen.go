@@ -54,8 +54,11 @@ var Parameters = map[string][]string{
 	"ErrSaveFile":         {"msg"},
 	"ErrCreateFile":       {"msg"},
 	"ErrRenameFile":       {"msg"},
+	"ErrMoveFile":         {"msg"},
 	"ErrDeleteFile":       {"msg"},
 	"ErrOpenWorkspace":    {"msg"},
+	"ImageUnavailable":    {"alt"},
+	"ErrOpenLink":         {"msg"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -74,8 +77,11 @@ type Translation struct {
 	ErrSaveFile         func(msg string) string
 	ErrCreateFile       func(msg string) string
 	ErrRenameFile       func(msg string) string
+	ErrMoveFile         func(msg string) string
 	ErrDeleteFile       func(msg string) string
 	ErrOpenWorkspace    func(msg string) string
+	ImageUnavailable    func(alt string) string
+	ErrOpenLink         func(msg string) string
 }
 
 var supplied = map[string]Translation{}
@@ -97,6 +103,12 @@ const (
 	textSwitchWorkspace
 	textOpenFolder
 	textOpenFile
+	textOpenProject
+	textMore
+	textEmptySidebarTitle
+	textEmptySidebarHint
+	textRefresh
+	textRemoveProject
 	textRecentWorkspaces
 	textNoWorkspaceOpened
 	textSettings
@@ -126,6 +138,10 @@ const (
 	textCopiedMarkdown
 	textDocInfo
 	textDeleteFile
+	textDuplicateEntry
+	textMoveTo
+	textCopyPath
+	textCopiedPath
 	textRenameFile
 	textShortcuts
 	textFindPlaceholder
@@ -247,6 +263,7 @@ const (
 	textAboutTech
 	textAboutTechValue
 	textAboutLicenseNote
+	textFootnotesTitle
 	numTexts
 )
 
@@ -268,6 +285,12 @@ var keyOfText = [numTexts]string{
 	"switchWorkspace",
 	"openFolder",
 	"openFile",
+	"openProject",
+	"more",
+	"emptySidebarTitle",
+	"emptySidebarHint",
+	"refresh",
+	"removeProject",
 	"recentWorkspaces",
 	"noWorkspaceOpened",
 	"settings",
@@ -297,6 +320,10 @@ var keyOfText = [numTexts]string{
 	"copiedMarkdown",
 	"docInfo",
 	"deleteFile",
+	"duplicateEntry",
+	"moveTo",
+	"copyPath",
+	"copiedPath",
 	"renameFile",
 	"shortcuts",
 	"findPlaceholder",
@@ -418,6 +445,7 @@ var keyOfText = [numTexts]string{
 	"aboutTech",
 	"aboutTechValue",
 	"aboutLicenseNote",
+	"footnotesTitle",
 }
 
 // textsZhHans are the messages without arguments in zh-Hans.
@@ -437,6 +465,12 @@ var textsZhHans = i18n.NewTexts(""+
 	"切换文库"+
 	"打开文件夹"+
 	"打开文件"+
+	"打开项目"+
+	"更多"+
+	"还没有项目"+
+	"打开文件夹，或把文件夹拖到这里"+
+	"刷新"+
+	"从侧栏移除项目"+
 	"最近的文库"+
 	"尚未打开文库"+
 	"设置"+
@@ -466,6 +500,10 @@ var textsZhHans = i18n.NewTexts(""+
 	"已复制 Markdown 原文"+
 	"文档信息"+
 	"移到回收站"+
+	"创建副本"+
+	"移动到"+
+	"复制路径"+
+	"已复制路径"+
 	"重命名"+
 	"快捷键"+
 	"查找"+
@@ -585,8 +623,9 @@ var textsZhHans = i18n.NewTexts(""+
 	"清空历史"+
 	"版本"+
 	"技术栈"+
-	"Go + NSGo v0.4.0 原生桌面渲染"+
-	"本地优先、纯 Markdown 文件、无登录、无云端依赖",
+	"Go + NSGo v0.4.1 原生桌面渲染"+
+	"本地优先、纯 Markdown 文件、无登录、无云端依赖"+
+	"脚注",
 	[]uint16{
 		6,
 		46,
@@ -603,6 +642,12 @@ var textsZhHans = i18n.NewTexts(""+
 		12,
 		15,
 		12,
+		12,
+		6,
+		15,
+		45,
+		6,
+		21,
 		15,
 		18,
 		6,
@@ -630,6 +675,10 @@ var textsZhHans = i18n.NewTexts(""+
 		27,
 		18,
 		25,
+		12,
+		15,
+		12,
+		9,
 		12,
 		15,
 		9,
@@ -753,6 +802,7 @@ var textsZhHans = i18n.NewTexts(""+
 		9,
 		35,
 		64,
+		6,
 	})
 
 // textsEn are the messages without arguments in en.
@@ -772,6 +822,12 @@ var textsEn = i18n.NewTexts(""+
 	"Switch library"+
 	"Open folder"+
 	"Open file"+
+	"Open project"+
+	"More"+
+	"No projects yet"+
+	"Open a folder, or drop one here"+
+	"Refresh"+
+	"Remove project from sidebar"+
 	"Recent libraries"+
 	"No library open"+
 	"Settings"+
@@ -801,6 +857,10 @@ var textsEn = i18n.NewTexts(""+
 	"Copied Markdown source"+
 	"Document info"+
 	"Move to Trash"+
+	"Duplicate"+
+	"Move to"+
+	"Copy path"+
+	"Path copied"+
 	"Rename"+
 	"Shortcuts"+
 	"Find"+
@@ -920,8 +980,9 @@ var textsEn = i18n.NewTexts(""+
 	"Clear history"+
 	"Version"+
 	"Stack"+
-	"Go + NSGo v0.4.0 native desktop UI"+
-	"Local-first, plain Markdown files, no accounts, no cloud lock-in",
+	"Go + NSGo v0.4.1 native desktop UI"+
+	"Local-first, plain Markdown files, no accounts, no cloud lock-in"+
+	"Footnotes",
 	[]uint16{
 		6,
 		40,
@@ -938,6 +999,12 @@ var textsEn = i18n.NewTexts(""+
 		14,
 		11,
 		9,
+		12,
+		4,
+		15,
+		31,
+		7,
+		27,
 		16,
 		15,
 		8,
@@ -967,6 +1034,10 @@ var textsEn = i18n.NewTexts(""+
 		22,
 		13,
 		13,
+		9,
+		7,
+		9,
+		11,
 		6,
 		9,
 		4,
@@ -1088,6 +1159,7 @@ var textsEn = i18n.NewTexts(""+
 		5,
 		34,
 		64,
+		9,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1174,11 +1246,20 @@ func Supply(lang string, t Translation) {
 	if t.ErrRenameFile != nil {
 		s.ErrRenameFile = t.ErrRenameFile
 	}
+	if t.ErrMoveFile != nil {
+		s.ErrMoveFile = t.ErrMoveFile
+	}
 	if t.ErrDeleteFile != nil {
 		s.ErrDeleteFile = t.ErrDeleteFile
 	}
 	if t.ErrOpenWorkspace != nil {
 		s.ErrOpenWorkspace = t.ErrOpenWorkspace
+	}
+	if t.ImageUnavailable != nil {
+		s.ImageUnavailable = t.ImageUnavailable
+	}
+	if t.ErrOpenLink != nil {
+		s.ErrOpenLink = t.ErrOpenLink
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -1297,6 +1378,48 @@ func OpenFile(cx *core.Scope) string { return For(cx).OpenFile() }
 
 // OpenFile is the package's OpenFile in the language of msgs.
 func (msgs Messages) OpenFile() string { return msgs.text(textOpenFile) }
+
+// OpenProject says "打开项目"
+// in the language the app shows under cx.
+func OpenProject(cx *core.Scope) string { return For(cx).OpenProject() }
+
+// OpenProject is the package's OpenProject in the language of msgs.
+func (msgs Messages) OpenProject() string { return msgs.text(textOpenProject) }
+
+// More says "更多"
+// in the language the app shows under cx.
+func More(cx *core.Scope) string { return For(cx).More() }
+
+// More is the package's More in the language of msgs.
+func (msgs Messages) More() string { return msgs.text(textMore) }
+
+// EmptySidebarTitle says "还没有项目"
+// in the language the app shows under cx.
+func EmptySidebarTitle(cx *core.Scope) string { return For(cx).EmptySidebarTitle() }
+
+// EmptySidebarTitle is the package's EmptySidebarTitle in the language of msgs.
+func (msgs Messages) EmptySidebarTitle() string { return msgs.text(textEmptySidebarTitle) }
+
+// EmptySidebarHint says "打开文件夹，或把文件夹拖到这里"
+// in the language the app shows under cx.
+func EmptySidebarHint(cx *core.Scope) string { return For(cx).EmptySidebarHint() }
+
+// EmptySidebarHint is the package's EmptySidebarHint in the language of msgs.
+func (msgs Messages) EmptySidebarHint() string { return msgs.text(textEmptySidebarHint) }
+
+// Refresh says "刷新"
+// in the language the app shows under cx.
+func Refresh(cx *core.Scope) string { return For(cx).Refresh() }
+
+// Refresh is the package's Refresh in the language of msgs.
+func (msgs Messages) Refresh() string { return msgs.text(textRefresh) }
+
+// RemoveProject says "从侧栏移除项目"
+// in the language the app shows under cx.
+func RemoveProject(cx *core.Scope) string { return For(cx).RemoveProject() }
+
+// RemoveProject is the package's RemoveProject in the language of msgs.
+func (msgs Messages) RemoveProject() string { return msgs.text(textRemoveProject) }
 
 // RecentWorkspaces says "最近的文库"
 // in the language the app shows under cx.
@@ -1547,6 +1670,34 @@ func DeleteFile(cx *core.Scope) string { return For(cx).DeleteFile() }
 
 // DeleteFile is the package's DeleteFile in the language of msgs.
 func (msgs Messages) DeleteFile() string { return msgs.text(textDeleteFile) }
+
+// DuplicateEntry says "创建副本"
+// in the language the app shows under cx.
+func DuplicateEntry(cx *core.Scope) string { return For(cx).DuplicateEntry() }
+
+// DuplicateEntry is the package's DuplicateEntry in the language of msgs.
+func (msgs Messages) DuplicateEntry() string { return msgs.text(textDuplicateEntry) }
+
+// MoveTo says "移动到"
+// in the language the app shows under cx.
+func MoveTo(cx *core.Scope) string { return For(cx).MoveTo() }
+
+// MoveTo is the package's MoveTo in the language of msgs.
+func (msgs Messages) MoveTo() string { return msgs.text(textMoveTo) }
+
+// CopyPath says "复制路径"
+// in the language the app shows under cx.
+func CopyPath(cx *core.Scope) string { return For(cx).CopyPath() }
+
+// CopyPath is the package's CopyPath in the language of msgs.
+func (msgs Messages) CopyPath() string { return msgs.text(textCopyPath) }
+
+// CopiedPath says "已复制路径"
+// in the language the app shows under cx.
+func CopiedPath(cx *core.Scope) string { return For(cx).CopiedPath() }
+
+// CopiedPath is the package's CopiedPath in the language of msgs.
+func (msgs Messages) CopiedPath() string { return msgs.text(textCopiedPath) }
 
 // RenameFile says "重命名"
 // in the language the app shows under cx.
@@ -2214,6 +2365,28 @@ func (msgs Messages) ErrRenameFile(msg string) string {
 	}
 }
 
+// ErrMoveFile says "移动失败：{msg}"
+// in the language the app shows under cx.
+func ErrMoveFile(cx *core.Scope, msg string) string { return For(cx).ErrMoveFile(msg) }
+
+// ErrMoveFile is the package's ErrMoveFile in the language of msgs.
+func (msgs Messages) ErrMoveFile(msg string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ErrMoveFile(msg))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ErrMoveFile; f != nil {
+			return f(msg)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "移动失败：" + msgs.arg(msg)
+		case "en":
+			return "Failed to move: " + msg
+		}
+	}
+}
+
 // ErrDeleteFile says "删除失败：{msg}"
 // in the language the app shows under cx.
 func ErrDeleteFile(cx *core.Scope, msg string) string { return For(cx).ErrDeleteFile(msg) }
@@ -2640,7 +2813,7 @@ func AboutTech(cx *core.Scope) string { return For(cx).AboutTech() }
 // AboutTech is the package's AboutTech in the language of msgs.
 func (msgs Messages) AboutTech() string { return msgs.text(textAboutTech) }
 
-// AboutTechValue says "Go + NSGo v0.4.0 原生桌面渲染"
+// AboutTechValue says "Go + NSGo v0.4.1 原生桌面渲染"
 // in the language the app shows under cx.
 func AboutTechValue(cx *core.Scope) string { return For(cx).AboutTechValue() }
 
@@ -2653,3 +2826,54 @@ func AboutLicenseNote(cx *core.Scope) string { return For(cx).AboutLicenseNote()
 
 // AboutLicenseNote is the package's AboutLicenseNote in the language of msgs.
 func (msgs Messages) AboutLicenseNote() string { return msgs.text(textAboutLicenseNote) }
+
+// FootnotesTitle says "脚注"
+// in the language the app shows under cx.
+func FootnotesTitle(cx *core.Scope) string { return For(cx).FootnotesTitle() }
+
+// FootnotesTitle is the package's FootnotesTitle in the language of msgs.
+func (msgs Messages) FootnotesTitle() string { return msgs.text(textFootnotesTitle) }
+
+// ImageUnavailable says "图片无法加载：{alt}"
+// in the language the app shows under cx.
+func ImageUnavailable(cx *core.Scope, alt string) string { return For(cx).ImageUnavailable(alt) }
+
+// ImageUnavailable is the package's ImageUnavailable in the language of msgs.
+func (msgs Messages) ImageUnavailable(alt string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImageUnavailable(alt))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImageUnavailable; f != nil {
+			return f(alt)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "图片无法加载：" + msgs.arg(alt)
+		case "en":
+			return "Image unavailable: " + alt
+		}
+	}
+}
+
+// ErrOpenLink says "无法打开链接：{msg}"
+// in the language the app shows under cx.
+func ErrOpenLink(cx *core.Scope, msg string) string { return For(cx).ErrOpenLink(msg) }
+
+// ErrOpenLink is the package's ErrOpenLink in the language of msgs.
+func (msgs Messages) ErrOpenLink(msg string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ErrOpenLink(msg))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ErrOpenLink; f != nil {
+			return f(msg)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "无法打开链接：" + msgs.arg(msg)
+		case "en":
+			return "Could not open link: " + msg
+		}
+	}
+}

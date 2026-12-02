@@ -1,6 +1,11 @@
 package ui
 
 import (
+	"fmt"
+	"strings"
+
+	"github.com/nsgo-dev/nsgo/base/diagram"
+	"github.com/nsgo-dev/nsgo/base/formula"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
@@ -32,8 +37,9 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 	})
 
 	tvOptions := textview.Options{
-		NoMath:   true,
-		NoAlerts: true,
+		NoMath:      false,
+		NoAlerts:    false,
+		Frontmatter: true,
 	}
 
 		styleOf := func(part textview.Part) core.Style {
@@ -145,6 +151,12 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 					Color:          colors.Faint(),
 					TextDecoration: core.TextDecorationNone,
 				}
+			case textview.PartMark:
+				return core.Style{
+					Background:   nsui.Alpha(LinkColor(cx), 0.16),
+					CornerRadius: 3,
+					Padding:      core.Symmetric(0, 2),
+				}
 			case textview.PartRule:
 				return core.Style{
 					Background: colors.Line(),
@@ -153,18 +165,6 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 			default:
 				return core.Style{}
 			}
-		}
-
-		columnStyle := func() core.Style {
-			pw := st.Settings.Get().PageWidth
-			st := core.Style{
-				Width:   core.Pct(100),
-				Padding: core.Edges{Left: 32, Right: 32, Top: 4, Bottom: 8},
-			}
-			if pw > 0 {
-				st.MaxWidth = core.Pt(core.Points(pw + 64))
-			}
-			return st
 		}
 
 	emptyView := core.View{
@@ -189,7 +189,7 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 		TestID: "preview-pane",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -200,15 +200,25 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 			core.List{
 				TestID:        "doc-preview",
 				Ref:           &st.PreviewListRef,
-				Count:         func() int { return len(blocks.Get()) },
-				Key:           func(i int) any { return i },
+				Key: func(i int) any { return [2]int{st.DocLoadSeq.Get(), i} },
+				Count: func() int {
+					n := len(blocks.Get())
+					if len(st.DocIndex.Get().Footnotes) > 0 {
+						n++
+					}
+					return n
+				},
 				EstimatedSize: 56,
 				Empty:         emptyView,
-				Header: core.View{
-					Style: core.Style{Height: core.Pt(20), FlexShrink: 0},
-				},
+				Header: func() core.Node {
+					list := st.DocIndex.Get().Blocks
+					if len(list) > 0 && list[0].Kind == markdown.KindFrontmatter {
+						return st.frontmatterBlock(cx, list[0])
+					}
+					return core.View{Style: core.Style{Height: core.Pt(20), FlexShrink: core.Shrink(0)}}
+				}(),
 				Footer: core.View{
-					Style: core.Style{Height: core.Pt(64), FlexShrink: 0},
+					Style: core.Style{Height: core.Pt(32), FlexShrink: core.Shrink(0)},
 				},
 				OnViewableItemsChange: st.OnPreviewVisible,
 				OnScroll: func(core.ScrollEvent) {
@@ -216,11 +226,98 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 				},
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinWidth:   core.Pt(0),
 					MinHeight:  core.Pt(0),
 				},
 				Row: func(cx *core.Scope, row core.ListRow) core.Node {
+					blockAt := func() (markdown.Block, bool) {
+						list := st.DocIndex.Get().Blocks
+						i := row.Index()
+						if i < 0 || i >= len(list) {
+							return markdown.Block{}, false
+						}
+						return list[i], true
+					}
+					isDiagram := func() bool {
+						b, ok := blockAt()
+						return ok && b.Kind == markdown.KindCode && blockLanguage(b) == "mermaid"
+					}
+					isMath := func() bool {
+						b, ok := blockAt()
+						if !ok {
+							return false
+						}
+						_, ok = mathBody(b)
+						return ok
+					}
+					empty := func(*core.Scope) core.Node { return core.View{} }
+					textNode := func(cx *core.Scope) core.Node {
+						return nsui.TextView{
+							TestID: "preview-block",
+							MarkdownFunc: func() string {
+								blocks := st.DocIndex.Get().Blocks
+								notes := st.DocIndex.Get().Footnotes
+								j := row.Index()
+								if j == len(blocks) && len(notes) > 0 {
+									return footnoteSource(locales.For(cx).FootnotesTitle(), notes)
+								}
+								if j < 0 || j >= len(blocks) {
+									return ""
+								}
+								b := blocks[j]
+								if b.Kind == markdown.KindFootnote || b.Kind == markdown.KindFrontmatter {
+									return ""
+								}
+								src := markdown.HighlightMarks(b.Source)
+								return markdown.FootnoteRefs(src, notes)
+							},
+							Options:     tvOptions,
+							StyleOf:     styleOf,
+							Highlighter: hl,
+							Selectable:  true,
+							OpenLinks:   false,
+							OnLinkPress: func(e textview.LinkPressEvent) { st.HandleLink(e.URL) },
+							RenderMath:  nil,
+							RenderImage: func(cx *core.Scope, im textview.Image) core.Node {
+								return st.renderImage(cx, im)
+							},
+							Search: st.PreviewSearch,
+						}
+					}
+					diagramNode := func(cx *core.Scope) core.Node {
+						return diagram.View{
+							SourceFunc: func() string {
+								b, ok := blockAt()
+								if !ok {
+									return ""
+								}
+								return codeBody(b)
+							},
+							FontSize:   core.Points(st.Settings.Get().FontSize),
+							Style:      core.Style{AlignSelf: core.AlignCenter},
+							TestID:     "preview-diagram",
+							ErrorStyle: core.Style{FontFamily: core.FontMonospace, FontSize: core.Points(12)},
+						}
+					}
+					mathNode := func(cx *core.Scope) core.Node {
+						return formula.View{
+							SourceFunc: func() string {
+								b, ok := blockAt()
+								if !ok {
+									return ""
+								}
+								tex, _ := mathBody(b)
+								return tex
+							},
+							Display: true,
+							TestID:  "preview-math",
+							Style: core.Style{
+								FontSize:  core.Points(st.Settings.Get().FontSize),
+								AlignSelf: core.AlignCenter,
+							},
+						}
+					}
 					return core.View{
 						Style: core.Style{
 							Width:      core.Pct(100),
@@ -228,24 +325,14 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 						},
 						Children: []core.Node{
 							core.View{
-								StyleFunc: columnStyle,
+								StyleFunc: func() core.Style { return readerColumn(st) },
 								Children: []core.Node{
-									nsui.TextView{
-										TestID: "preview-block",
-										MarkdownFunc: func() string {
-											list := blocks.Get()
-											idx := row.Index()
-											if idx < 0 || idx >= len(list) {
-												return ""
-											}
-											return list[idx].Source
-										},
-										Options:     tvOptions,
-										StyleOf:     styleOf,
-										Highlighter: hl,
-										Selectable:  true,
-										OpenLinks:   true,
-										Search:      st.PreviewSearch,
+									core.Show{When: isDiagram, Then: diagramNode, Else: empty},
+									core.Show{When: isMath, Then: mathNode, Else: empty},
+									core.Show{
+										When: func() bool { return !isDiagram() && !isMath() },
+										Then: textNode,
+										Else: empty,
 									},
 								},
 							},
@@ -255,4 +342,170 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 			},
 		},
 	}
+}
+
+// blockLanguage is a fenced code block's info string, lowercased.
+func blockLanguage(b markdown.Block) string {
+	if b.Kind != markdown.KindCode {
+		return ""
+	}
+	first := strings.TrimSpace(strings.SplitN(b.Source, "\n", 2)[0])
+	first = strings.TrimLeft(first, "`~")
+	return strings.ToLower(strings.TrimSpace(first))
+}
+
+// codeBody is a fenced block's source without its fence lines.
+func codeBody(b markdown.Block) string {
+	lines := strings.Split(b.Source, "\n")
+	if len(lines) < 2 {
+		return ""
+	}
+	end := len(lines) - 1
+	if t := strings.TrimSpace(lines[end]); strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+		end--
+	}
+	if end < 1 {
+		return ""
+	}
+	return strings.Join(lines[1:end+1], "\n")
+}
+
+// mathBody returns a display formula's TeX when the block is only a
+// $$...$$ or \[...\] formula.
+func mathBody(b markdown.Block) (string, bool) {
+	s := strings.TrimSpace(b.Source)
+	if len(s) > 4 && strings.HasPrefix(s, "$$") && strings.HasSuffix(s, "$$") {
+		return strings.TrimSpace(s[2 : len(s)-2]), true
+	}
+	if len(s) > 4 && strings.HasPrefix(s, "\\[") && strings.HasSuffix(s, "\\]") {
+		return strings.TrimSpace(s[2 : len(s)-2]), true
+	}
+	return "", false
+}
+
+// readerColumn is the centered reading column shared by preview rows, the
+// front matter card and the end notes.
+func readerColumn(st *AppState) core.Style {
+	pw := st.Settings.Get().PageWidth
+	style := core.Style{
+		Width:   core.Pct(100),
+		Padding: core.Edges{Left: 32, Right: 32, Top: 4, Bottom: 8},
+	}
+	if pw > 0 {
+		style.MaxWidth = core.Pt(core.Points(pw + 64))
+	}
+	return style
+}
+
+// frontmatterBlock shows the YAML header as a quiet card instead of the
+// rule-and-text the parser would otherwise produce.
+func (st *AppState) frontmatterBlock(cx *core.Scope, b markdown.Block) core.Node {
+	colors := nsui.ColorsOf(cx)
+	meta := markdown.ParseFrontmatter(b.Source)
+
+	var rows []core.Node
+	if meta.Title != "" {
+		rows = append(rows, core.Text{
+			Content: meta.Title,
+			Style: core.Style{
+				FontSize:   20,
+				LineHeight: 26,
+				FontWeight: core.FontWeightSemibold,
+				Color:      colors.Text(),
+			},
+		})
+	}
+	var sub []string
+	if meta.Author != "" {
+		sub = append(sub, meta.Author)
+	}
+	if meta.Date != "" {
+		sub = append(sub, meta.Date)
+	}
+	if meta.Tags != "" {
+		sub = append(sub, meta.Tags)
+	}
+	if len(sub) > 0 {
+		rows = append(rows, core.Text{
+			Content: strings.Join(sub, " · "),
+			Style:   core.Style{FontSize: 12, Color: colors.Muted()},
+		})
+	}
+	for _, kv := range meta.Extra {
+		rows = append(rows, core.Text{
+			Content: kv.Key + ": " + kv.Value,
+			Style:   core.Style{FontSize: 11, Color: colors.Faint()},
+		})
+	}
+	if len(rows) == 0 {
+		return core.View{}
+	}
+
+	return core.View{
+		Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter},
+		Children: []core.Node{
+			core.View{
+				StyleFunc: func() core.Style { return readerColumn(st) },
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Width:        core.Pct(100),
+							Padding:      core.Symmetric(14, 16),
+							Gap:          6,
+							CornerRadius: 8,
+							Background:   colors.Inset(),
+							BorderWidth:  1,
+							BorderColor:  colors.Line(),
+						},
+						Children: rows,
+					},
+				},
+			},
+		},
+	}
+}
+
+// footnoteSource is the Markdown for the end notes, rendered as the last
+// list row so every row keeps one node shape.
+func footnoteSource(title string, notes []markdown.Footnote) string {
+	var b strings.Builder
+	b.WriteString("---\n\n### ")
+	b.WriteString(title)
+	b.WriteString("\n\n")
+	for _, n := range notes {
+		fmt.Fprintf(&b, "%d. %s [↩](#fnref-%d)\n", n.Number, markdown.FootnoteRefs(n.Source, notes), n.Number)
+	}
+	return b.String()
+}
+
+// renderImage resolves document-relative image paths before handing the
+// source to the platform image loader.
+func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
+	src := st.resolveAsset(im.Src)
+	natural := core.NewSignal(cx, core.Size{})
+	return core.Func(func(cx *core.Scope) core.Node {
+		return core.View{
+			Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter},
+			Children: []core.Node{
+				core.Image{
+					Source: core.Src(src),
+					Label:  im.Alt,
+					OnLoad: func(size core.Size) {
+						st.CX.Post(func() { natural.Set(size) })
+					},
+					StyleFunc: func() core.Style {
+						s := core.Style{MaxWidth: core.Pct(100), Width: im.Width, Height: im.Height}
+						if n := natural.Get(); n.Width > 0 && n.Height > 0 {
+							s.AspectRatio = float32(n.Width / n.Height)
+							if im.Width.IsAuto() && im.Height.IsAuto() {
+								s.Width = core.Pt(n.Width)
+							}
+						}
+						s.CornerRadius = 6
+						return s
+					},
+				},
+			},
+		}
+	})
 }

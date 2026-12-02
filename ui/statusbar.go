@@ -38,7 +38,7 @@ func StatusBar(cx *core.Scope, st *AppState) core.Node {
 					Width:      core.Pt(1),
 					Height:     core.Pt(12),
 					Background: colors.Line(),
-					FlexShrink: 0,
+					FlexShrink: core.Shrink(0),
 				}
 			},
 		}
@@ -57,7 +57,7 @@ func StatusBar(cx *core.Scope, st *AppState) core.Node {
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
 					Height:     core.Pt(28),
-					FlexShrink: 0,
+					FlexShrink: core.Shrink(0),
 					Padding:    core.Symmetric(0, 16),
 					Gap:        12,
 				},
@@ -75,7 +75,7 @@ func StatusBar(cx *core.Scope, st *AppState) core.Node {
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
 							Gap:        6,
-							FlexShrink: 0,
+							FlexShrink: core.Shrink(0),
 						},
 						Children: []core.Node{
 							core.Show{

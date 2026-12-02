@@ -91,7 +91,7 @@ func FindBar(cx *core.Scope, st *AppState) core.Node {
 							Width:      core.Pt(iconStandard),
 							Height:     core.Pt(iconStandard),
 							Color:      col,
-							FlexShrink: 0,
+							FlexShrink: core.Shrink(0),
 							GroupStyle: &core.GroupStyle{
 								Hover: &core.Style{Color: colors.Text()},
 							},
@@ -108,7 +108,7 @@ func FindBar(cx *core.Scope, st *AppState) core.Node {
 			return core.View{
 				TestID: "find-bar",
 				Style: core.Style{
-					FlexShrink: 0,
+					FlexShrink: core.Shrink(0),
 					Padding:    core.Symmetric(8, 16),
 					Gap:        8,
 				},

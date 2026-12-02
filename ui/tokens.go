@@ -14,14 +14,14 @@ const (
 	// iconInline is the tick size for chevrons and inline indicators.
 	iconInline core.Points = 12
 	// iconStandard is the size of every toolbar, sidebar and button glyph.
-	iconStandard core.Points = 16
+	iconStandard core.Points = 18
 	// treeRowHeight is one sidebar or outline row.
-	treeRowHeight core.Points = 32
+	treeRowHeight core.Points = 30
 	// treeIndentStep is one level of tree nesting.
-	treeIndentStep core.Points = 16
+	treeIndentStep core.Points = 14
 	// chromeInset is the sidebar's outer padding, the line every sidebar
 	// section aligns to.
-	chromeInset core.Points = 12
+	chromeInset core.Points = 14
 )
 
 // hoverTransition eases background and border changes on custom rows,
@@ -62,6 +62,7 @@ func (t toolbarIcon) render(cx *core.Scope) core.Node {
 	return base.Button{
 		TestID:    t.TestID,
 		LabelFunc: t.Label,
+		Tooltip:   core.Text{ContentFunc: t.Label},
 		Selected:  t.Selected,
 		Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		OnPress: func(core.PressEvent) {
@@ -102,7 +103,7 @@ func (t toolbarIcon) render(cx *core.Scope) core.Node {
 						Width:      core.Pt(iconStandard),
 						Height:     core.Pt(iconStandard),
 						Color:      col,
-						FlexShrink: 0,
+						FlexShrink: core.Shrink(0),
 						GroupStyle: &core.GroupStyle{
 							Hover: &core.Style{Color: colors.Text()},
 						},

@@ -83,7 +83,7 @@ func WelcomeView(cx *core.Scope, st *AppState) core.Node {
 		TestID: "welcome-view",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinHeight:  core.Pt(0),
 		},
 		StyleFunc: func() core.Style {
@@ -199,7 +199,7 @@ func WelcomeView(cx *core.Scope, st *AppState) core.Node {
 												Width:      core.Pt(iconStandard),
 												Height:     core.Pt(iconStandard),
 												Color:      colors.Muted(),
-												FlexShrink: 0,
+												FlexShrink: core.Shrink(0),
 												GroupStyle: &core.GroupStyle{
 													Hover: &core.Style{Color: colors.Text()},
 												},
@@ -207,7 +207,7 @@ func WelcomeView(cx *core.Scope, st *AppState) core.Node {
 										},
 									},
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2},
 										Children: []core.Node{
 											core.Text{
 												Content:  filepath.Base(pathCopy),
@@ -232,7 +232,7 @@ func WelcomeView(cx *core.Scope, st *AppState) core.Node {
 												Width:      core.Pt(iconInline),
 												Height:     core.Pt(iconInline),
 												Color:      colors.Faint(),
-												FlexShrink: 0,
+												FlexShrink: core.Shrink(0),
 												GroupStyle: &core.GroupStyle{
 													Hover: &core.Style{Color: colors.Muted()},
 												},
@@ -361,7 +361,7 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 		},
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -380,11 +380,11 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 					Count:         func() int { return len(entries.Get()) },
 					Key:           func(i int) any { return i },
 					Empty:         emptyFolder,
-					Header:        core.View{Style: core.Style{Height: core.Pt(16), FlexShrink: 0}},
-					Footer:        core.View{Style: core.Style{Height: core.Pt(32), FlexShrink: 0}},
+					Header:        core.View{Style: core.Style{Height: core.Pt(16), FlexShrink: core.Shrink(0)}},
+					Footer:        core.View{Style: core.Style{Height: core.Pt(32), FlexShrink: core.Shrink(0)}},
 					Style: core.Style{
 						FlexGrow:   1,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinHeight:  core.Pt(0),
 						Padding:    core.Symmetric(0, 32),
 					},

@@ -5,6 +5,37 @@ All notable changes to AimiMD will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-02
+
+### Added
+- **Reading completeness**: display math (`$$...$$`) rendered with NSGo's formula engine; Mermaid diagrams; GitHub-style alerts (`> [!NOTE]` and kin); referenced footnotes with superscript links and an end-notes section; YAML front matter shown as an info card; `==highlight==`; document-relative images; in-app opening of `.md` links and `#anchor` scrolling, with external links handed to the system browser.
+- `docs/fixtures/reading-syntax.md` as the fixed reading fixture, covered by `TestReadingSyntaxFixture`.
+- Equations, Mermaid diagrams and images are centered in the reading column instead of left-aligned.
+- Sidebar context menu: duplicate a file or folder, move it into another folder, and copy its path, alongside new file/folder, reveal, rename and delete.
+- Multi-project sidebar: every opened folder is a top-level tree. Drag folders or Markdown files from Explorer onto the sidebar to add a tree or open a document.
+- Sidebar header open-folder, open-file and refresh buttons; project-root context menu to open, reveal, create files/folders, refresh, copy the path or remove the tree.
+- Sidebar rows follow Quiet.md's rhythm: 30pt rows, 9pt corners, 14pt indent and 18pt glyphs; project roots read as headings with an always-visible chevron.
+- Row actions stay hidden until hover: folders show `+` and `…`, documents show `…`; `…` and the right-click menu share one item list.
+- The tree and library list only folders that hold a Markdown file somewhere below them, so empty folders and folders with only unsupported files no longer appear.
+- Each project's scan is cached in storage and shown on the next launch, then refreshed in the background; removing a project drops its cache.
+- The window restores its last size, position and maximized state, saved while it is moved or resized.
+- Sidebar scrolling is per project: each expanded project has its own scroll area below its root heading, so scrolling one tree leaves the others in place.
+- Project roots start collapsed when a workspace is opened; navigating into one expands it.
+- The sidebar resize band is 9pt wide and shows a 2×20 grip that follows the pointer while hovered or dragged.
+- One quiet scrollbar style for the whole app: 6pt thumb, 1pt from the edge, 16% text color (26% hover, 34% active).
+
+### Changed
+- NSGo `v0.4.0` → `v0.4.1-nightly.20261201`: fixes the Windows painter crash on empty damage areas; `FlexShrink` migrated to `core.Shrink(...)`.
+- Folder rows show their glyph at rest; hovering the row swaps the same slot to the collapse/expand chevron. Sidebar default width is now 260 (minimum 220).
+
+### Fixed
+- Sidebar folding across multiple projects: rows are keyed by their path, so collapsing a folder no longer leaves stale rows or pushes deeper levels into the wrong parent. Opening a second folder keeps the first tree's open levels, and a project root now folds on the first click.
+- Sidebar spacing: project roots sit 2pt apart, and a root's chevron follows its name instead of being pushed right by the row-action padding; row glyphs also sit closer to their names. The first level under a project no longer indents, while deeper levels keep the 14pt step.
+
+### Known limitations
+- Inline math still shows its TeX source: `nsui.TextView`'s formula canvas trips NSGo's incremental commit check while scrolling. Display math and Mermaid render outside the text view and work.
+- Images that fail to load show blank space (no placeholder yet).
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

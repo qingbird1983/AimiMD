@@ -49,7 +49,7 @@ func EditorPane(cx *core.Scope, st *AppState) core.Node {
 		TestID: "editor-pane",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(0),
 		},
@@ -90,7 +90,7 @@ func EditorPane(cx *core.Scope, st *AppState) core.Node {
 					ScrollBeyondLastLine: 6,
 					Style: core.Style{
 						FlexGrow:   1,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						MinHeight:  core.Pt(0),
 					},

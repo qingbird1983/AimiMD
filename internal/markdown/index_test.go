@@ -143,3 +143,109 @@ func TestParseLargeDocumentSpeed(t *testing.T) {
 		t.Fatalf("got %d headings, want 1000", len(idx.Headings))
 	}
 }
+
+func TestParseFrontmatter(t *testing.T) {
+	src := "---\ntitle: Demo\ntags: [a, b]\n---\n\n# 标题\n\n正文。\n"
+	idx := Parse(src)
+
+	if len(idx.Blocks) != 3 {
+		t.Fatalf("got %d blocks, want 3: %+v", len(idx.Blocks), idx.Blocks)
+	}
+	fm := idx.Blocks[0]
+	if fm.Kind != KindFrontmatter || fm.StartLine != 0 || fm.EndLine != 4 {
+		t.Errorf("frontmatter block = %+v", fm)
+	}
+	if !strings.Contains(fm.Source, "title: Demo") || !strings.HasPrefix(fm.Source, "---") {
+		t.Errorf("frontmatter source = %q", fm.Source)
+	}
+	if h := idx.Blocks[1]; h.Kind != KindHeading || h.StartLine != 5 || h.Title != "标题" {
+		t.Errorf("heading after frontmatter = %+v", h)
+	}
+	if p := idx.Blocks[2]; p.Kind != KindParagraph || p.StartLine != 7 {
+		t.Errorf("paragraph after frontmatter = %+v", p)
+	}
+	if got := idx.BlockForLine(7); got != 2 {
+		t.Errorf("BlockForLine(7) = %d, want 2", got)
+	}
+}
+
+func TestParseFootnotes(t *testing.T) {
+	src := strings.Join([]string{
+		"# 文档",                    // 0
+		"",                        // 1
+		"```md",                   // 2
+		"代码里的 [^c] 不算引用。",        // 3
+		"```",                     // 4
+		"",                        // 5
+		"正文引用 B[^b] 和 A[^a]，再引 B[^b]。", // 6
+		"",                        // 7
+		"[^a]: 定义 A",              // 8
+		"[^b]: 定义 B",              // 9
+		"[^unused]: 未引用定义",         // 10
+	}, "\n")
+
+	idx := Parse(src)
+	if len(idx.Footnotes) != 2 {
+		t.Fatalf("got %d footnotes, want 2: %+v", len(idx.Footnotes), idx.Footnotes)
+	}
+	if f := idx.Footnotes[0]; f.Label != "b" || f.Number != 1 || f.Source != "定义 B" || f.Line != 9 {
+		t.Errorf("footnote[0] = %+v", f)
+	}
+	if f := idx.Footnotes[1]; f.Label != "a" || f.Number != 2 || f.Source != "定义 A" || f.Line != 8 {
+		t.Errorf("footnote[1] = %+v", f)
+	}
+	if got := idx.Footnotes[0].RefBlock; got != 2 {
+		t.Errorf("footnote B RefBlock = %d, want 2", got)
+	}
+}
+
+func TestHighlightMarks(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"这是 ==高亮== 文字", "这是 <mark>高亮</mark> 文字"},
+		{"a == b 保持原样", "a == b 保持原样"},
+		{"行内 `==代码==` 不变", "行内 `==代码==` 不变"},
+		{"==**粗体**== 允许", "<mark>**粗体**</mark> 允许"},
+		{"==== 不算", "==== 不算"},
+	}
+	for _, c := range cases {
+		if got := HighlightMarks(c.in); got != c.want {
+			t.Errorf("HighlightMarks(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestSlug(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"锚点 A：短章节", "锚点-a短章节"},
+		{"Hello World", "hello-world"},
+		{"A/B 测试", "ab-测试"},
+	}
+	for _, c := range cases {
+		if got := Slug(c.in); got != c.want {
+			t.Errorf("Slug(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestFootnoteRefs(t *testing.T) {
+	notes := []Footnote{{Label: "a", Number: 1}, {Label: "b", Number: 2}}
+	in := "引用[^a] 与 [^b]，未知[^x]，代码 `[^a]`。"
+	want := `引用<a href="#fn-1">¹</a> 与 <a href="#fn-2">²</a>，未知[^x]，代码 ` + "`[^a]`" + `。`
+	if got := FootnoteRefs(in, notes); got != want {
+		t.Errorf("FootnoteRefs = %q, want %q", got, want)
+	}
+}
+
+func TestParseFrontmatterMeta(t *testing.T) {
+	src := "---\ntitle: \"演示\"\nauthor: 测试作者\ndate: 2026-08-18\ntags: [markdown, test]\ndescription: 说明文字\n---"
+	m := ParseFrontmatter(src)
+	if m.Title != "演示" || m.Author != "测试作者" || m.Date != "2026-08-18" {
+		t.Errorf("meta = %+v", m)
+	}
+	if m.Tags != "markdown, test" {
+		t.Errorf("tags = %q", m.Tags)
+	}
+	if len(m.Extra) != 1 || m.Extra[0].Key != "description" {
+		t.Errorf("extra = %+v", m.Extra)
+	}
+}
