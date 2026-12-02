@@ -16,7 +16,7 @@ func FindBar(cx *core.Scope, st *AppState) core.Node {
 	colors := nsui.ColorsOf(cx)
 
 	isEditCapable := func() bool {
-		return st.Settings.Get().ViewMode != session.ViewRead
+		return st.effectiveViewMode() != session.ViewRead
 	}
 
 	matchLabel := func() string {

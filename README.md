@@ -44,6 +44,7 @@ AimiMD is a fast, distraction-free desktop Markdown reader and editor built with
   - Preserves original file encodings (`UTF-8`, `UTF-8 BOM`, `UTF-16 LE`, `UTF-16 BE`) and line endings (`LF` / `CRLF`).
   - Opens unrecognized encodings in read-only mode to avoid accidental corruption.
   - Debounced auto-save (~1s idle) with external file-change detection and conflict protection (Overwrite, Discard & Reload, or Save Copy).
+- **Document Translation**: Translate a whole foreign-language document into Simplified Chinese with a key-free endpoint by default — Google, Microsoft, Yandex or Kingsoft, switchable in Settings — or switch to any OpenAI-compatible LLM (DeepSeek preconfigured) when you need higher quality. Blocks finish one at a time; code and math stay untouched, and results are cached by source text and engine so reopening a document sends nothing. If the free engine fails and an LLM key is configured, the run falls back to the LLM automatically. The translated view is read-only and never writes to the file, and the outline follows the translated headings.
 - **Bilingual Interface**: Live switching between **English** and **简体中文**.
 
 ## Download & Install (Windows x64)
@@ -73,6 +74,7 @@ irm https://github.com/qingbird1983/AimiMD/releases/latest/download/install.ps1 
 | `Ctrl+S` | Save |
 | `Ctrl+Shift+S` | Save as… |
 | `Ctrl+\` | Cycle view mode (Read / Split / Edit) |
+| `Ctrl+T` | Translate the document / back to source |
 | `Alt+Left` | Back to parent folder |
 | `Ctrl+F` | Find |
 | `Ctrl+H` | Find and replace |
@@ -123,6 +125,7 @@ AimiMD/
 │   ├── document/          # Encoding/EOL-preserving file I/O & conflict detection
 │   ├── markdown/          # Block splitting, heading outline & word counting
 │   ├── session/           # Persistent user settings & recent workspace state
+│   ├── translate/         # OpenAI-compatible client, block filtering & translation cache
 │   └── workspace/         # Folder tree scanning, breadcrumbs & CRUD operations
 └── ui/                    # Native shell, sidebar, library grid, preview, editor & settings
 ```

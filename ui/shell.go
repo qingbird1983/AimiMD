@@ -64,7 +64,7 @@ func Shell(cx *core.Scope, st *AppState) core.Node {
 			conflictDialog(cx, st),
 			docInfoDialog(cx, st),
 			shortcutsDialog(cx, st),
-			nsui.Toasts{Toaster: st.Toaster, Placement: nsui.ToastBottomEnd, TestID: "app-toasts"},
+			nsui.Toasts{Toaster: st.Toaster, Placement: nsui.ToastTop, TestID: "app-toasts"},
 		},
 	}
 }
@@ -388,6 +388,24 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 		},
 		Children: []core.Node{
 			core.Show{
+				When: func() bool { return st.Page.Get() == PageDocument && st.Doc.Get() != nil },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+						Children: []core.Node{
+							translateProgress(cx, st),
+							toolbarIcon{
+								TestID:   "translate-btn",
+								Icon:     lucide.Languages,
+								Label:    func() string { return locales.Translate(cx) },
+								Selected: st.TranslateMode.Get,
+								OnPress:  st.RequestTranslate,
+							}.render(cx),
+						},
+					}
+				},
+			},
+			core.Show{
 				When: func() bool { return st.Workspace.Get() != nil },
 				Then: func(cx *core.Scope) core.Node {
 					return toolbarIcon{
@@ -674,6 +692,9 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 				},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
+						if st.TranslateMode.Get() {
+							return TranslatePane(cx, st)
+						}
 						switch st.Settings.Get().ViewMode {
 						case session.ViewEdit:
 							return EditorPane(cx, st)

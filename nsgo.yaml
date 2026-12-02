@@ -1,6 +1,6 @@
 name: AimiMD
 id: dev.nsgo.aimimd
-version: 0.2.0
+version: 0.3.0
 
 icon:
   png: assets/Icon.png
@@ -27,3 +27,7 @@ build:
 
 release:
   github: qingbird1983/AimiMD
+
+updates:
+  key: g4r4zF8DMkbPkv+rzQg0AQRuJXV8L17hP1zyIz8F04I=
+  automatic: true

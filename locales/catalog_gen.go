@@ -44,21 +44,22 @@ func For(cx *core.Scope) Messages {
 // its method, for the TSX declarations of the messages
 // (tsx.RegisterMessages).
 var Parameters = map[string][]string{
-	"FolderDocCount":      {"count"},
-	"MatchCount":          {"current", "total"},
-	"SaveConflictMessage": {"name"},
-	"StatusLineCol":       {"line", "col"},
-	"StatusWords":         {"count"},
-	"DeleteMessage":       {"name"},
-	"ErrOpenFile":         {"msg"},
-	"ErrSaveFile":         {"msg"},
-	"ErrCreateFile":       {"msg"},
-	"ErrRenameFile":       {"msg"},
-	"ErrMoveFile":         {"msg"},
-	"ErrDeleteFile":       {"msg"},
-	"ErrOpenWorkspace":    {"msg"},
-	"ImageUnavailable":    {"alt"},
-	"ErrOpenLink":         {"msg"},
+	"FolderDocCount":        {"count"},
+	"MatchCount":            {"current", "total"},
+	"SaveConflictMessage":   {"name"},
+	"StatusLineCol":         {"line", "col"},
+	"StatusWords":           {"count"},
+	"DeleteMessage":         {"name"},
+	"ErrOpenFile":           {"msg"},
+	"ErrSaveFile":           {"msg"},
+	"ErrCreateFile":         {"msg"},
+	"ErrRenameFile":         {"msg"},
+	"ErrMoveFile":           {"msg"},
+	"ErrDeleteFile":         {"msg"},
+	"ErrOpenWorkspace":      {"msg"},
+	"ImageUnavailable":      {"alt"},
+	"ErrOpenLink":           {"msg"},
+	"TranslateFailedBlocks": {"count"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -66,22 +67,23 @@ var Parameters = map[string][]string{
 // of the others; a key or a field left out leaves the message to the
 // catalog.
 type Translation struct {
-	Texts               map[string]string
-	FolderDocCount      func(count int) string
-	MatchCount          func(current int, total int) string
-	SaveConflictMessage func(name string) string
-	StatusLineCol       func(line int, col int) string
-	StatusWords         func(count int) string
-	DeleteMessage       func(name string) string
-	ErrOpenFile         func(msg string) string
-	ErrSaveFile         func(msg string) string
-	ErrCreateFile       func(msg string) string
-	ErrRenameFile       func(msg string) string
-	ErrMoveFile         func(msg string) string
-	ErrDeleteFile       func(msg string) string
-	ErrOpenWorkspace    func(msg string) string
-	ImageUnavailable    func(alt string) string
-	ErrOpenLink         func(msg string) string
+	Texts                 map[string]string
+	FolderDocCount        func(count int) string
+	MatchCount            func(current int, total int) string
+	SaveConflictMessage   func(name string) string
+	StatusLineCol         func(line int, col int) string
+	StatusWords           func(count int) string
+	DeleteMessage         func(name string) string
+	ErrOpenFile           func(msg string) string
+	ErrSaveFile           func(msg string) string
+	ErrCreateFile         func(msg string) string
+	ErrRenameFile         func(msg string) string
+	ErrMoveFile           func(msg string) string
+	ErrDeleteFile         func(msg string) string
+	ErrOpenWorkspace      func(msg string) string
+	ImageUnavailable      func(alt string) string
+	ErrOpenLink           func(msg string) string
+	TranslateFailedBlocks func(count string) string
 }
 
 var supplied = map[string]Translation{}
@@ -263,7 +265,48 @@ const (
 	textAboutTech
 	textAboutTechValue
 	textAboutLicenseNote
+	textCheckForUpdates
+	textCheckForUpdatesDesc
 	textFootnotesTitle
+	textTranslate
+	textTranslateExit
+	textTranslateBusy
+	textTranslateAllCached
+	textTranslateDone
+	textTranslateFailed
+	textTranslateRetryFailed
+	textTranslateNotConfigured
+	textTranslatePrivacy
+	textTranslateEngine
+	textTranslateEngineDesc
+	textTranslateEngineFree
+	textTranslateEngineLLM
+	textTranslateFreeProvider
+	textTranslateFreeProviderDesc
+	textTranslateProviderGoogle
+	textTranslateProviderMicrosoft
+	textTranslateProviderYandex
+	textTranslateProviderICiba
+	textTranslateFallback
+	textTranslateNothing
+	textTranslateSettingsDesc
+	textTranslateBaseURL
+	textTranslateBaseURLDesc
+	textTranslateBaseURLPlaceholder
+	textTranslateModel
+	textTranslateModelDesc
+	textTranslateModelPlaceholder
+	textTranslateAPIKey
+	textTranslateAPIKeyDesc
+	textTranslateAPIKeyPlaceholder
+	textTranslateTest
+	textTranslateTesting
+	textTranslateTestOK
+	textTranslateTestFailed
+	textTranslateClearCache
+	textTranslateClearCacheDesc
+	textTranslateCacheCleared
+	textTranslateEnableHint
 	numTexts
 )
 
@@ -445,7 +488,48 @@ var keyOfText = [numTexts]string{
 	"aboutTech",
 	"aboutTechValue",
 	"aboutLicenseNote",
+	"checkForUpdates",
+	"checkForUpdatesDesc",
 	"footnotesTitle",
+	"translate",
+	"translateExit",
+	"translateBusy",
+	"translateAllCached",
+	"translateDone",
+	"translateFailed",
+	"translateRetryFailed",
+	"translateNotConfigured",
+	"translatePrivacy",
+	"translateEngine",
+	"translateEngineDesc",
+	"translateEngineFree",
+	"translateEngineLLM",
+	"translateFreeProvider",
+	"translateFreeProviderDesc",
+	"translateProviderGoogle",
+	"translateProviderMicrosoft",
+	"translateProviderYandex",
+	"translateProviderICiba",
+	"translateFallback",
+	"translateNothing",
+	"translateSettingsDesc",
+	"translateBaseURL",
+	"translateBaseURLDesc",
+	"translateBaseURLPlaceholder",
+	"translateModel",
+	"translateModelDesc",
+	"translateModelPlaceholder",
+	"translateAPIKey",
+	"translateAPIKeyDesc",
+	"translateAPIKeyPlaceholder",
+	"translateTest",
+	"translateTesting",
+	"translateTestOK",
+	"translateTestFailed",
+	"translateClearCache",
+	"translateClearCacheDesc",
+	"translateCacheCleared",
+	"translateEnableHint",
 }
 
 // textsZhHans are the messages without arguments in zh-Hans.
@@ -625,7 +709,48 @@ var textsZhHans = i18n.NewTexts(""+
 	"技术栈"+
 	"Go + NSGo v0.4.1 原生桌面渲染"+
 	"本地优先、纯 Markdown 文件、无登录、无云端依赖"+
-	"脚注",
+	"检查更新"+
+	"从 GitHub Releases 检查并安装新版本"+
+	"脚注"+
+	"翻译"+
+	"返回原文"+
+	"正在翻译…"+
+	"全部命中缓存"+
+	"翻译完成"+
+	"翻译失败"+
+	"重试失败块"+
+	"请先在设置里填写 LLM 接口，或切换到免费引擎"+
+	"翻译会把当前文档的正文发送给所选引擎：免费模式发送到 Google，LLM 模式发送到你配置的接口。是否继续？"+
+	"翻译引擎"+
+	"免费引擎无需 Key；免费不可用或质量不够时可切到 LLM"+
+	"免费"+
+	"LLM（OpenAI 兼容）"+
+	"免费源"+
+	"选择免费翻译接口；可用性与译文质量各有差异"+
+	"Google"+
+	"Microsoft"+
+	"Yandex"+
+	"爱词霸"+
+	"免费翻译不可用，已回退到 LLM"+
+	"这篇文档没有需要翻译的文本"+
+	"用 OpenAI 兼容接口把外文文档翻译成简体中文"+
+	"接口地址"+
+	"填写服务根地址，应用追加 /chat/completions"+
+	"https://api.deepseek.com"+
+	"模型"+
+	"接口支持的模型名"+
+	"deepseek-flash"+
+	"API Key"+
+	"保存在本地配置中；也可用环境变量 AIIMD_TRANSLATE_API_KEY 覆盖"+
+	"sk-..."+
+	"测试连接"+
+	"正在测试…"+
+	"连接成功"+
+	"连接失败"+
+	"清除翻译缓存"+
+	"删除所有已缓存的译文，下次翻译会重新请求"+
+	"翻译缓存已清除"+
+	"译文只读，不会写回文件",
 	[]uint16{
 		6,
 		46,
@@ -802,7 +927,48 @@ var textsZhHans = i18n.NewTexts(""+
 		9,
 		35,
 		64,
+		12,
+		44,
 		6,
+		6,
+		12,
+		15,
+		18,
+		12,
+		12,
+		15,
+		62,
+		143,
+		12,
+		71,
+		6,
+		22,
+		9,
+		63,
+		6,
+		9,
+		6,
+		9,
+		40,
+		39,
+		59,
+		12,
+		54,
+		24,
+		6,
+		24,
+		14,
+		7,
+		79,
+		6,
+		12,
+		15,
+		12,
+		12,
+		18,
+		60,
+		21,
+		33,
 	})
 
 // textsEn are the messages without arguments in en.
@@ -982,7 +1148,48 @@ var textsEn = i18n.NewTexts(""+
 	"Stack"+
 	"Go + NSGo v0.4.1 native desktop UI"+
 	"Local-first, plain Markdown files, no accounts, no cloud lock-in"+
-	"Footnotes",
+	"Check for Updates"+
+	"Check GitHub Releases and install a newer version"+
+	"Footnotes"+
+	"Translate"+
+	"Back to source"+
+	"Translating…"+
+	"Loaded from cache"+
+	"Translation complete"+
+	"Translation failed"+
+	"Retry failed blocks"+
+	"Set up an LLM endpoint in Settings, or switch to the free engine"+
+	"Translation sends the document text to the selected engine: the free engine sends it to Google, the LLM engine to the endpoint you configured. Continue?"+
+	"Engine"+
+	"The free engine needs no key; switch to the LLM when it is unavailable or the quality is not enough"+
+	"Free"+
+	"LLM (OpenAI-compatible)"+
+	"Free source"+
+	"Pick the key-free endpoint; availability and quality differ"+
+	"Google"+
+	"Microsoft"+
+	"Yandex"+
+	"Kingsoft"+
+	"The free engine failed; switched to the LLM"+
+	"This document has no text to translate"+
+	"Translate foreign documents into Simplified Chinese with an OpenAI-compatible endpoint"+
+	"Endpoint"+
+	"Use the service root; the app appends /chat/completions"+
+	"https://api.deepseek.com"+
+	"Model"+
+	"A model the endpoint accepts"+
+	"deepseek-flash"+
+	"API key"+
+	"Stored in local settings; the AIIMD_TRANSLATE_API_KEY environment variable overrides it"+
+	"sk-..."+
+	"Test connection"+
+	"Testing…"+
+	"Connection works"+
+	"Connection failed"+
+	"Clear translation cache"+
+	"Delete every cached translation; the next read requests them again"+
+	"Translation cache cleared"+
+	"The translated view is read-only and never writes to the file",
 	[]uint16{
 		6,
 		40,
@@ -1159,7 +1366,48 @@ var textsEn = i18n.NewTexts(""+
 		5,
 		34,
 		64,
+		17,
+		49,
 		9,
+		9,
+		14,
+		14,
+		17,
+		20,
+		18,
+		19,
+		64,
+		152,
+		6,
+		99,
+		4,
+		23,
+		11,
+		59,
+		6,
+		9,
+		6,
+		8,
+		43,
+		38,
+		86,
+		8,
+		55,
+		24,
+		5,
+		28,
+		14,
+		7,
+		87,
+		6,
+		15,
+		10,
+		16,
+		17,
+		23,
+		66,
+		25,
+		61,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1260,6 +1508,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ErrOpenLink != nil {
 		s.ErrOpenLink = t.ErrOpenLink
+	}
+	if t.TranslateFailedBlocks != nil {
+		s.TranslateFailedBlocks = t.TranslateFailedBlocks
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -2827,6 +3078,20 @@ func AboutLicenseNote(cx *core.Scope) string { return For(cx).AboutLicenseNote()
 // AboutLicenseNote is the package's AboutLicenseNote in the language of msgs.
 func (msgs Messages) AboutLicenseNote() string { return msgs.text(textAboutLicenseNote) }
 
+// CheckForUpdates says "检查更新"
+// in the language the app shows under cx.
+func CheckForUpdates(cx *core.Scope) string { return For(cx).CheckForUpdates() }
+
+// CheckForUpdates is the package's CheckForUpdates in the language of msgs.
+func (msgs Messages) CheckForUpdates() string { return msgs.text(textCheckForUpdates) }
+
+// CheckForUpdatesDesc says "从 GitHub Releases 检查并安装新版本"
+// in the language the app shows under cx.
+func CheckForUpdatesDesc(cx *core.Scope) string { return For(cx).CheckForUpdatesDesc() }
+
+// CheckForUpdatesDesc is the package's CheckForUpdatesDesc in the language of msgs.
+func (msgs Messages) CheckForUpdatesDesc() string { return msgs.text(textCheckForUpdatesDesc) }
+
 // FootnotesTitle says "脚注"
 // in the language the app shows under cx.
 func FootnotesTitle(cx *core.Scope) string { return For(cx).FootnotesTitle() }
@@ -2877,3 +3142,310 @@ func (msgs Messages) ErrOpenLink(msg string) string {
 		}
 	}
 }
+
+// Translate says "翻译"
+// in the language the app shows under cx.
+func Translate(cx *core.Scope) string { return For(cx).Translate() }
+
+// Translate is the package's Translate in the language of msgs.
+func (msgs Messages) Translate() string { return msgs.text(textTranslate) }
+
+// TranslateExit says "返回原文"
+// in the language the app shows under cx.
+func TranslateExit(cx *core.Scope) string { return For(cx).TranslateExit() }
+
+// TranslateExit is the package's TranslateExit in the language of msgs.
+func (msgs Messages) TranslateExit() string { return msgs.text(textTranslateExit) }
+
+// TranslateBusy says "正在翻译…"
+// in the language the app shows under cx.
+func TranslateBusy(cx *core.Scope) string { return For(cx).TranslateBusy() }
+
+// TranslateBusy is the package's TranslateBusy in the language of msgs.
+func (msgs Messages) TranslateBusy() string { return msgs.text(textTranslateBusy) }
+
+// TranslateAllCached says "全部命中缓存"
+// in the language the app shows under cx.
+func TranslateAllCached(cx *core.Scope) string { return For(cx).TranslateAllCached() }
+
+// TranslateAllCached is the package's TranslateAllCached in the language of msgs.
+func (msgs Messages) TranslateAllCached() string { return msgs.text(textTranslateAllCached) }
+
+// TranslateDone says "翻译完成"
+// in the language the app shows under cx.
+func TranslateDone(cx *core.Scope) string { return For(cx).TranslateDone() }
+
+// TranslateDone is the package's TranslateDone in the language of msgs.
+func (msgs Messages) TranslateDone() string { return msgs.text(textTranslateDone) }
+
+// TranslateFailed says "翻译失败"
+// in the language the app shows under cx.
+func TranslateFailed(cx *core.Scope) string { return For(cx).TranslateFailed() }
+
+// TranslateFailed is the package's TranslateFailed in the language of msgs.
+func (msgs Messages) TranslateFailed() string { return msgs.text(textTranslateFailed) }
+
+// TranslateFailedBlocks says "{count} 块翻译失败"
+// in the language the app shows under cx.
+func TranslateFailedBlocks(cx *core.Scope, count string) string {
+	return For(cx).TranslateFailedBlocks(count)
+}
+
+// TranslateFailedBlocks is the package's TranslateFailedBlocks in the language of msgs.
+func (msgs Messages) TranslateFailedBlocks(count string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.TranslateFailedBlocks(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].TranslateFailedBlocks; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(count) + " 块翻译失败"
+		case "en":
+			return count + " blocks failed"
+		}
+	}
+}
+
+// TranslateRetryFailed says "重试失败块"
+// in the language the app shows under cx.
+func TranslateRetryFailed(cx *core.Scope) string { return For(cx).TranslateRetryFailed() }
+
+// TranslateRetryFailed is the package's TranslateRetryFailed in the language of msgs.
+func (msgs Messages) TranslateRetryFailed() string { return msgs.text(textTranslateRetryFailed) }
+
+// TranslateNotConfigured says "请先在设置里填写 LLM 接口，或切换到免费引擎"
+// in the language the app shows under cx.
+func TranslateNotConfigured(cx *core.Scope) string { return For(cx).TranslateNotConfigured() }
+
+// TranslateNotConfigured is the package's TranslateNotConfigured in the language of msgs.
+func (msgs Messages) TranslateNotConfigured() string { return msgs.text(textTranslateNotConfigured) }
+
+// TranslatePrivacy says "翻译会把当前文档的正文发送给所选引擎：免费模式发送到 Google，LLM 模式发送到你配置的接口。是否继续？"
+// in the language the app shows under cx.
+func TranslatePrivacy(cx *core.Scope) string { return For(cx).TranslatePrivacy() }
+
+// TranslatePrivacy is the package's TranslatePrivacy in the language of msgs.
+func (msgs Messages) TranslatePrivacy() string { return msgs.text(textTranslatePrivacy) }
+
+// TranslateEngine says "翻译引擎"
+// in the language the app shows under cx.
+func TranslateEngine(cx *core.Scope) string { return For(cx).TranslateEngine() }
+
+// TranslateEngine is the package's TranslateEngine in the language of msgs.
+func (msgs Messages) TranslateEngine() string { return msgs.text(textTranslateEngine) }
+
+// TranslateEngineDesc says "免费引擎无需 Key；免费不可用或质量不够时可切到 LLM"
+// in the language the app shows under cx.
+func TranslateEngineDesc(cx *core.Scope) string { return For(cx).TranslateEngineDesc() }
+
+// TranslateEngineDesc is the package's TranslateEngineDesc in the language of msgs.
+func (msgs Messages) TranslateEngineDesc() string { return msgs.text(textTranslateEngineDesc) }
+
+// TranslateEngineFree says "免费"
+// in the language the app shows under cx.
+func TranslateEngineFree(cx *core.Scope) string { return For(cx).TranslateEngineFree() }
+
+// TranslateEngineFree is the package's TranslateEngineFree in the language of msgs.
+func (msgs Messages) TranslateEngineFree() string { return msgs.text(textTranslateEngineFree) }
+
+// TranslateEngineLLM says "LLM（OpenAI 兼容）"
+// in the language the app shows under cx.
+func TranslateEngineLLM(cx *core.Scope) string { return For(cx).TranslateEngineLLM() }
+
+// TranslateEngineLLM is the package's TranslateEngineLLM in the language of msgs.
+func (msgs Messages) TranslateEngineLLM() string { return msgs.text(textTranslateEngineLLM) }
+
+// TranslateFreeProvider says "免费源"
+// in the language the app shows under cx.
+func TranslateFreeProvider(cx *core.Scope) string { return For(cx).TranslateFreeProvider() }
+
+// TranslateFreeProvider is the package's TranslateFreeProvider in the language of msgs.
+func (msgs Messages) TranslateFreeProvider() string { return msgs.text(textTranslateFreeProvider) }
+
+// TranslateFreeProviderDesc says "选择免费翻译接口；可用性与译文质量各有差异"
+// in the language the app shows under cx.
+func TranslateFreeProviderDesc(cx *core.Scope) string { return For(cx).TranslateFreeProviderDesc() }
+
+// TranslateFreeProviderDesc is the package's TranslateFreeProviderDesc in the language of msgs.
+func (msgs Messages) TranslateFreeProviderDesc() string {
+	return msgs.text(textTranslateFreeProviderDesc)
+}
+
+// TranslateProviderGoogle says "Google"
+// in the language the app shows under cx.
+func TranslateProviderGoogle(cx *core.Scope) string { return For(cx).TranslateProviderGoogle() }
+
+// TranslateProviderGoogle is the package's TranslateProviderGoogle in the language of msgs.
+func (msgs Messages) TranslateProviderGoogle() string { return msgs.text(textTranslateProviderGoogle) }
+
+// TranslateProviderMicrosoft says "Microsoft"
+// in the language the app shows under cx.
+func TranslateProviderMicrosoft(cx *core.Scope) string { return For(cx).TranslateProviderMicrosoft() }
+
+// TranslateProviderMicrosoft is the package's TranslateProviderMicrosoft in the language of msgs.
+func (msgs Messages) TranslateProviderMicrosoft() string {
+	return msgs.text(textTranslateProviderMicrosoft)
+}
+
+// TranslateProviderYandex says "Yandex"
+// in the language the app shows under cx.
+func TranslateProviderYandex(cx *core.Scope) string { return For(cx).TranslateProviderYandex() }
+
+// TranslateProviderYandex is the package's TranslateProviderYandex in the language of msgs.
+func (msgs Messages) TranslateProviderYandex() string { return msgs.text(textTranslateProviderYandex) }
+
+// TranslateProviderICiba says "爱词霸"
+// in the language the app shows under cx.
+func TranslateProviderICiba(cx *core.Scope) string { return For(cx).TranslateProviderICiba() }
+
+// TranslateProviderICiba is the package's TranslateProviderICiba in the language of msgs.
+func (msgs Messages) TranslateProviderICiba() string { return msgs.text(textTranslateProviderICiba) }
+
+// TranslateFallback says "免费翻译不可用，已回退到 LLM"
+// in the language the app shows under cx.
+func TranslateFallback(cx *core.Scope) string { return For(cx).TranslateFallback() }
+
+// TranslateFallback is the package's TranslateFallback in the language of msgs.
+func (msgs Messages) TranslateFallback() string { return msgs.text(textTranslateFallback) }
+
+// TranslateNothing says "这篇文档没有需要翻译的文本"
+// in the language the app shows under cx.
+func TranslateNothing(cx *core.Scope) string { return For(cx).TranslateNothing() }
+
+// TranslateNothing is the package's TranslateNothing in the language of msgs.
+func (msgs Messages) TranslateNothing() string { return msgs.text(textTranslateNothing) }
+
+// TranslateSettingsDesc says "用 OpenAI 兼容接口把外文文档翻译成简体中文"
+// in the language the app shows under cx.
+func TranslateSettingsDesc(cx *core.Scope) string { return For(cx).TranslateSettingsDesc() }
+
+// TranslateSettingsDesc is the package's TranslateSettingsDesc in the language of msgs.
+func (msgs Messages) TranslateSettingsDesc() string { return msgs.text(textTranslateSettingsDesc) }
+
+// TranslateBaseURL says "接口地址"
+// in the language the app shows under cx.
+func TranslateBaseURL(cx *core.Scope) string { return For(cx).TranslateBaseURL() }
+
+// TranslateBaseURL is the package's TranslateBaseURL in the language of msgs.
+func (msgs Messages) TranslateBaseURL() string { return msgs.text(textTranslateBaseURL) }
+
+// TranslateBaseURLDesc says "填写服务根地址，应用追加 /chat/completions"
+// in the language the app shows under cx.
+func TranslateBaseURLDesc(cx *core.Scope) string { return For(cx).TranslateBaseURLDesc() }
+
+// TranslateBaseURLDesc is the package's TranslateBaseURLDesc in the language of msgs.
+func (msgs Messages) TranslateBaseURLDesc() string { return msgs.text(textTranslateBaseURLDesc) }
+
+// TranslateBaseURLPlaceholder says "https://api.deepseek.com"
+// in the language the app shows under cx.
+func TranslateBaseURLPlaceholder(cx *core.Scope) string { return For(cx).TranslateBaseURLPlaceholder() }
+
+// TranslateBaseURLPlaceholder is the package's TranslateBaseURLPlaceholder in the language of msgs.
+func (msgs Messages) TranslateBaseURLPlaceholder() string {
+	return msgs.text(textTranslateBaseURLPlaceholder)
+}
+
+// TranslateModel says "模型"
+// in the language the app shows under cx.
+func TranslateModel(cx *core.Scope) string { return For(cx).TranslateModel() }
+
+// TranslateModel is the package's TranslateModel in the language of msgs.
+func (msgs Messages) TranslateModel() string { return msgs.text(textTranslateModel) }
+
+// TranslateModelDesc says "接口支持的模型名"
+// in the language the app shows under cx.
+func TranslateModelDesc(cx *core.Scope) string { return For(cx).TranslateModelDesc() }
+
+// TranslateModelDesc is the package's TranslateModelDesc in the language of msgs.
+func (msgs Messages) TranslateModelDesc() string { return msgs.text(textTranslateModelDesc) }
+
+// TranslateModelPlaceholder says "deepseek-flash"
+// in the language the app shows under cx.
+func TranslateModelPlaceholder(cx *core.Scope) string { return For(cx).TranslateModelPlaceholder() }
+
+// TranslateModelPlaceholder is the package's TranslateModelPlaceholder in the language of msgs.
+func (msgs Messages) TranslateModelPlaceholder() string {
+	return msgs.text(textTranslateModelPlaceholder)
+}
+
+// TranslateAPIKey says "API Key"
+// in the language the app shows under cx.
+func TranslateAPIKey(cx *core.Scope) string { return For(cx).TranslateAPIKey() }
+
+// TranslateAPIKey is the package's TranslateAPIKey in the language of msgs.
+func (msgs Messages) TranslateAPIKey() string { return msgs.text(textTranslateAPIKey) }
+
+// TranslateAPIKeyDesc says "保存在本地配置中；也可用环境变量 AIIMD_TRANSLATE_API_KEY 覆盖"
+// in the language the app shows under cx.
+func TranslateAPIKeyDesc(cx *core.Scope) string { return For(cx).TranslateAPIKeyDesc() }
+
+// TranslateAPIKeyDesc is the package's TranslateAPIKeyDesc in the language of msgs.
+func (msgs Messages) TranslateAPIKeyDesc() string { return msgs.text(textTranslateAPIKeyDesc) }
+
+// TranslateAPIKeyPlaceholder says "sk-..."
+// in the language the app shows under cx.
+func TranslateAPIKeyPlaceholder(cx *core.Scope) string { return For(cx).TranslateAPIKeyPlaceholder() }
+
+// TranslateAPIKeyPlaceholder is the package's TranslateAPIKeyPlaceholder in the language of msgs.
+func (msgs Messages) TranslateAPIKeyPlaceholder() string {
+	return msgs.text(textTranslateAPIKeyPlaceholder)
+}
+
+// TranslateTest says "测试连接"
+// in the language the app shows under cx.
+func TranslateTest(cx *core.Scope) string { return For(cx).TranslateTest() }
+
+// TranslateTest is the package's TranslateTest in the language of msgs.
+func (msgs Messages) TranslateTest() string { return msgs.text(textTranslateTest) }
+
+// TranslateTesting says "正在测试…"
+// in the language the app shows under cx.
+func TranslateTesting(cx *core.Scope) string { return For(cx).TranslateTesting() }
+
+// TranslateTesting is the package's TranslateTesting in the language of msgs.
+func (msgs Messages) TranslateTesting() string { return msgs.text(textTranslateTesting) }
+
+// TranslateTestOK says "连接成功"
+// in the language the app shows under cx.
+func TranslateTestOK(cx *core.Scope) string { return For(cx).TranslateTestOK() }
+
+// TranslateTestOK is the package's TranslateTestOK in the language of msgs.
+func (msgs Messages) TranslateTestOK() string { return msgs.text(textTranslateTestOK) }
+
+// TranslateTestFailed says "连接失败"
+// in the language the app shows under cx.
+func TranslateTestFailed(cx *core.Scope) string { return For(cx).TranslateTestFailed() }
+
+// TranslateTestFailed is the package's TranslateTestFailed in the language of msgs.
+func (msgs Messages) TranslateTestFailed() string { return msgs.text(textTranslateTestFailed) }
+
+// TranslateClearCache says "清除翻译缓存"
+// in the language the app shows under cx.
+func TranslateClearCache(cx *core.Scope) string { return For(cx).TranslateClearCache() }
+
+// TranslateClearCache is the package's TranslateClearCache in the language of msgs.
+func (msgs Messages) TranslateClearCache() string { return msgs.text(textTranslateClearCache) }
+
+// TranslateClearCacheDesc says "删除所有已缓存的译文，下次翻译会重新请求"
+// in the language the app shows under cx.
+func TranslateClearCacheDesc(cx *core.Scope) string { return For(cx).TranslateClearCacheDesc() }
+
+// TranslateClearCacheDesc is the package's TranslateClearCacheDesc in the language of msgs.
+func (msgs Messages) TranslateClearCacheDesc() string { return msgs.text(textTranslateClearCacheDesc) }
+
+// TranslateCacheCleared says "翻译缓存已清除"
+// in the language the app shows under cx.
+func TranslateCacheCleared(cx *core.Scope) string { return For(cx).TranslateCacheCleared() }
+
+// TranslateCacheCleared is the package's TranslateCacheCleared in the language of msgs.
+func (msgs Messages) TranslateCacheCleared() string { return msgs.text(textTranslateCacheCleared) }
+
+// TranslateEnableHint says "译文只读，不会写回文件"
+// in the language the app shows under cx.
+func TranslateEnableHint(cx *core.Scope) string { return For(cx).TranslateEnableHint() }
+
+// TranslateEnableHint is the package's TranslateEnableHint in the language of msgs.
+func (msgs Messages) TranslateEnableHint() string { return msgs.text(textTranslateEnableHint) }

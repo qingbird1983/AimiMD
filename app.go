@@ -65,6 +65,7 @@ func bindShortcuts(cx *core.Scope, st *appui.AppState) {
 	cx.OnKeyWith("f3", always, st.FindNext)
 	cx.OnKeyWith("shift+f3", always, st.FindPrev)
 	cx.OnKeyWith(`mod+\`, always, st.CycleViewMode)
+	cx.OnKeyWith("mod+t", always, st.RequestTranslate)
 	cx.OnKeyWith("mod+,", always, func() {
 		if st.Page.GetUntracked() == appui.PageSettings {
 			st.CloseSettings()
@@ -196,6 +197,12 @@ func bindApplicationMenu(cx *core.Scope, st *appui.AppState) {
 						OnSelect: st.CycleViewMode,
 					},
 					{
+						Label:    tr.Translate(),
+						Shortcut: "mod+t",
+						Disabled: !hasDoc,
+						OnSelect: st.RequestTranslate,
+					},
+					{
 						Label:     tr.ToggleSidebar(),
 						Checkable: true,
 						Checked:   s.ShowSidebar,
@@ -291,7 +298,7 @@ func main() {
 			MinWidth:  760,
 			MinHeight: 520,
 		}),
-			nsgo.WindowMaterial(core.WindowMaterialAcrylic),
+		nsgo.WindowMaterial(core.WindowMaterialAcrylic),
 		nsgo.InstanceKey("dev.nsgo.aimimd"),
 	)
 }

@@ -17,7 +17,7 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 	colors := nsui.ColorsOf(cx)
 
 	headings := core.NewMemoFunc(cx, func() []markdown.Heading {
-		return st.DocIndex.Get().Headings
+		return st.outlineHeadings()
 	}, func(a, b []markdown.Heading) bool {
 		if len(a) != len(b) {
 			return false
@@ -31,6 +31,9 @@ func OutlinePane(cx *core.Scope, st *AppState) core.Node {
 	})
 
 	activeIdx := core.NewMemo(cx, func() int {
+		if st.TranslateMode.Get() {
+			return markdown.Index{Headings: st.outlineHeadings()}.ActiveHeadingForBlock(st.TopBlock.Get())
+		}
 		idx := st.DocIndex.Get()
 		if st.Settings.Get().ViewMode == session.ViewEdit {
 			return idx.ActiveHeadingForLine(st.CursorLine.Get())

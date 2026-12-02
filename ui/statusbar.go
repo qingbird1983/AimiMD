@@ -48,6 +48,7 @@ func StatusBar(cx *core.Scope, st *AppState) core.Node {
 		When: func() bool {
 			return st.Page.Get() == PageDocument &&
 				st.Doc.Get() != nil &&
+				!st.TranslateMode.Get() &&
 				st.Settings.Get().ViewMode != session.ViewRead
 		},
 		Then: func(cx *core.Scope) core.Node {

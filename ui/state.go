@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 	"aimimd/internal/document"
 	"aimimd/internal/markdown"
 	"aimimd/internal/session"
+	"aimimd/internal/translate"
 	"aimimd/internal/workspace"
 	"aimimd/locales"
 )
@@ -89,6 +91,19 @@ type AppState struct {
 	FindInSelection  *core.Signal[bool]
 	EditorSearchHits *core.Signal[beditor.SearchResult]
 	PreviewSearch    *textview.Search
+
+	// Translation reading layer.
+	TranslateMode      *core.Signal[bool]
+	TranslateSegments  *core.Signal[[]translate.Segment]
+	TranslatedHeadings *core.Signal[[]markdown.Heading]
+	TranslatedNotes    *core.Signal[[]markdown.Footnote]
+	TranslateDone      *core.Signal[int]
+	TranslateTotal     *core.Signal[int]
+	TranslateBusy      *core.Signal[bool]
+	TranslateFailures  *core.Signal[map[int]string]
+	translateCancel    context.CancelFunc
+	translateSeq       int64
+	translatePrevTop   int
 
 	// Modal dialogs & notifications.
 	PromptKind    *core.Signal[PromptKind]
@@ -178,6 +193,14 @@ func NewAppState(cx *core.Scope) *AppState {
 		FindInSelection:    core.NewSignal(cx, false),
 		EditorSearchHits:   core.NewSignal(cx, beditor.SearchResult{}),
 		PreviewSearch:      textview.NewSearch(cx),
+		TranslateMode:      core.NewSignal(cx, false),
+		TranslateSegments:  core.NewSignalFunc(cx, []translate.Segment(nil), func(a, b []translate.Segment) bool { return false }),
+		TranslatedHeadings: core.NewSignalFunc(cx, []markdown.Heading(nil), func(a, b []markdown.Heading) bool { return false }),
+		TranslatedNotes:    core.NewSignalFunc(cx, []markdown.Footnote(nil), func(a, b []markdown.Footnote) bool { return false }),
+		TranslateDone:      core.NewSignal(cx, 0),
+		TranslateTotal:     core.NewSignal(cx, 0),
+		TranslateBusy:      core.NewSignal(cx, false),
+		TranslateFailures:  core.NewSignalFunc(cx, map[int]string{}, func(a, b map[int]string) bool { return false }),
 		PromptKind:         core.NewSignal(cx, PromptNone),
 		PromptValue:        core.NewSignal(cx, ""),
 		PromptError:        core.NewSignal(cx, ""),
@@ -244,7 +267,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		q := st.FindQuery.Get()
 		caseSens := st.FindCase.Get()
 		wholeWord := st.FindWholeWord.Get()
-		mode := st.Settings.Get().ViewMode
+		mode := st.effectiveViewMode()
 		inDoc := st.Page.Get() == PageDocument
 		if open && inDoc && (mode == session.ViewRead || mode == session.ViewSplit) {
 			st.PreviewSearch.Open()
@@ -683,6 +706,7 @@ func (st *AppState) OpenDocument(path string) {
 }
 
 func (st *AppState) openDocumentImmediate(path string) {
+	st.discardTranslation()
 	doc, err := document.Open(path)
 	if err != nil {
 		st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
@@ -1363,6 +1387,7 @@ func (st *AppState) expandAncestors(root, dir string) {
 
 // CycleViewMode cycles Read -> Split -> Edit -> Read.
 func (st *AppState) CycleViewMode() {
+	st.ExitTranslate()
 	st.UpdateSettings(func(s *session.Settings) {
 		switch s.ViewMode {
 		case session.ViewRead:
@@ -1377,6 +1402,7 @@ func (st *AppState) CycleViewMode() {
 
 // SetViewMode switches the active document view mode.
 func (st *AppState) SetViewMode(mode session.ViewMode) {
+	st.ExitTranslate()
 	st.UpdateSettings(func(s *session.Settings) {
 		s.ViewMode = mode
 	})
@@ -1470,7 +1496,7 @@ func (st *AppState) FindNext() {
 	if !st.FindOpen.GetUntracked() {
 		return
 	}
-	mode := st.Settings.GetUntracked().ViewMode
+	mode := st.effectiveViewMode()
 	if mode == session.ViewRead {
 		st.PreviewSearch.Next()
 	} else {
@@ -1486,7 +1512,7 @@ func (st *AppState) FindPrev() {
 	if !st.FindOpen.GetUntracked() {
 		return
 	}
-	mode := st.Settings.GetUntracked().ViewMode
+	mode := st.effectiveViewMode()
 	if mode == session.ViewRead {
 		st.PreviewSearch.Previous()
 	} else {
@@ -1506,7 +1532,7 @@ func (st *AppState) JumpToHeading(h markdown.Heading) {
 		st.CursorLine.Set(h.Line)
 		st.CursorCol.Set(0)
 	})
-	mode := st.Settings.GetUntracked().ViewMode
+	mode := st.effectiveViewMode()
 	if mode == session.ViewRead || mode == session.ViewSplit {
 		st.PreviewListRef.ScrollToIndexAt(h.BlockIndex, 0, 0, true)
 	}
@@ -1561,9 +1587,8 @@ func (st *AppState) JumpToAnchor(anchor string) {
 	if anchor == "" {
 		return
 	}
-	idx := st.DocIndex.GetUntracked()
 	want := strings.ToLower(anchor)
-	for _, h := range idx.Headings {
+	for _, h := range st.outlineHeadings() {
 		if strings.EqualFold(h.Title, anchor) || markdown.Slug(h.Title) == want {
 			st.JumpToHeading(h)
 			return

@@ -59,10 +59,9 @@ func (t toolbarIcon) render(cx *core.Scope) core.Node {
 	if size <= 28 {
 		radius = 6
 	}
-	return base.Button{
+	button := base.Button{
 		TestID:    t.TestID,
 		LabelFunc: t.Label,
-		Tooltip:   core.Text{ContentFunc: t.Label},
 		Selected:  t.Selected,
 		Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		OnPress: func(core.PressEvent) {
@@ -110,6 +109,15 @@ func (t toolbarIcon) render(cx *core.Scope) core.Node {
 					}
 				},
 			},
+		},
+	}
+	return nsui.Tooltip{
+		TextFunc: t.Label,
+		Trigger:  button,
+		Style: core.Style{
+			Width:      core.Pt(size),
+			Height:     core.Pt(size),
+			FlexShrink: core.Shrink(0),
 		},
 	}
 }

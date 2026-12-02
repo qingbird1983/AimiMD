@@ -19,12 +19,27 @@ import (
 // top-level blocks (one row per block, plan §5.2) centered at the configured
 // reading column width, with Chroma syntax highlighting and Quiet.md typography.
 func PreviewPane(cx *core.Scope, st *AppState) core.Node {
+	return previewPane(cx, st,
+		func() []markdown.Block { return st.DocIndex.Get().Blocks },
+		func() []markdown.Footnote { return st.DocIndex.Get().Footnotes },
+		true)
+}
+
+// TranslatePreviewPane shows the translated layer with the same row rendering,
+// while scroll tracking stays off so the source position is not overwritten.
+func TranslatePreviewPane(cx *core.Scope, st *AppState) core.Node {
+	return previewPane(cx, st,
+		func() []markdown.Block { return translatedBlocks(st.TranslateSegments.Get()) },
+		func() []markdown.Footnote { return st.TranslatedNotes.Get() },
+		false)
+}
+
+func previewPane(cx *core.Scope, st *AppState,
+	blocksOf func() []markdown.Block, notesOf func() []markdown.Footnote, syncScroll bool) core.Node {
 	colors := nsui.ColorsOf(cx)
 	hl := highlight.New(cx)
 
-	blocks := core.NewMemoFunc(cx, func() []markdown.Block {
-		return st.DocIndex.Get().Blocks
-	}, func(a, b []markdown.Block) bool {
+	blocks := core.NewMemoFunc(cx, blocksOf, func(a, b []markdown.Block) bool {
 		if len(a) != len(b) {
 			return false
 		}
@@ -42,130 +57,137 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 		Frontmatter: true,
 	}
 
-		styleOf := func(part textview.Part) core.Style {
-			s := st.Settings.Get()
-			fs := core.Points(s.FontSize)
-			lh := core.Points(float64(s.FontSize) * s.LineHeight)
-			codeFS := fs * 0.88
-			linkCol := LinkColor(cx)
+	var onViewable func(core.ViewableItems)
+	var onScroll func(core.ScrollEvent)
+	if syncScroll {
+		onViewable = st.OnPreviewVisible
+		onScroll = func(core.ScrollEvent) { st.OnPreviewScroll() }
+	}
 
-			switch part {
-			case textview.PartRoot:
-				return core.Style{
-					FontSize:   fs,
-					LineHeight: lh,
-					Color:      colors.Text(),
-					Gap:        12,
-				}
-			case textview.PartParagraph:
-				return core.Style{
-					FontSize:   fs,
-					LineHeight: lh,
-				}
-			case textview.PartHeading1:
-				return core.Style{
-					FontSize:   fs * 1.8,
-					LineHeight: fs * 2.3,
-					FontWeight: core.FontWeightSemibold,
-					Color:      colors.Text(),
-					Margin:     core.Edges{Top: 16, Bottom: 8},
-				}
-			case textview.PartHeading2:
-				return core.Style{
-					FontSize:   fs * 1.45,
-					LineHeight: fs * 1.9,
-					FontWeight: core.FontWeightSemibold,
-					Color:      colors.Text(),
-					Margin:     core.Edges{Top: 16, Bottom: 4},
-				}
-			case textview.PartHeading3:
-				return core.Style{
-					FontSize:   fs * 1.2,
-					LineHeight: fs * 1.6,
-					FontWeight: core.FontWeightSemibold,
-					Color:      colors.Text(),
-					Margin:     core.Edges{Top: 12, Bottom: 4},
-				}
-			case textview.PartHeading4, textview.PartHeading5, textview.PartHeading6:
-				return core.Style{
-					FontSize:   fs * 1.05,
-					LineHeight: lh,
-					FontWeight: core.FontWeightMedium,
-					Color:      colors.Text(),
-					Margin:     core.Edges{Top: 8, Bottom: 4},
-				}
-			case textview.PartLink:
-				return core.Style{
-					Color:               linkCol,
-					TextDecoration:      core.TextDecorationUnderline,
-					TextDecorationColor: linkCol.Faded(0.35),
-				}
-			case textview.PartBlockquote:
-				return core.Style{
-					Borders:      core.Edges{Left: 2},
-					BorderColors: core.EdgeColors{Left: colors.FieldBorder()},
-					Color:        colors.Muted(),
-					Padding:      core.Edges{Left: 16, Top: 4, Bottom: 4},
-				}
-			case textview.PartCodeBlock:
-				return core.Style{
-					Background:   colors.Inset(),
-					BorderColor:  colors.Border(),
-					BorderWidth:  1,
-					CornerRadius: 8,
-				}
-			case textview.PartCodeBlockCode:
-				return core.Style{
-					FontSize:   codeFS,
-					LineHeight: fs * 1.45,
-					Color:      colors.Code(),
-				}
-			case textview.PartCode:
-				return core.Style{
-					FontSize:     codeFS,
-					Background:   colors.Inset(),
-					BorderWidth:  1,
-					BorderColor:  colors.Line(),
-					Color:        colors.Code(),
-					CornerRadius: 4,
-					Padding:      core.Symmetric(2, 6),
-				}
-			case textview.PartTaskMarker:
-				return core.Style{
-					Width:        core.Pt(fs),
-					Height:       core.Pt(fs),
-					Margin:       core.Edges{Top: (lh - fs) / 2},
-					CornerRadius: 4,
-					BorderWidth:  1,
-					BorderColor:  colors.FieldBorder(),
-					Background:   colors.Field(),
-				}
-			case textview.PartTaskMarkerChecked:
-				return core.Style{
-					Background:  colors.Accent(),
-					BorderColor: colors.Accent(),
-					Color:       colors.OnAccent(),
-				}
-			case textview.PartTaskDone:
-				return core.Style{
-					Color:          colors.Faint(),
-					TextDecoration: core.TextDecorationNone,
-				}
-			case textview.PartMark:
-				return core.Style{
-					Background:   nsui.Alpha(LinkColor(cx), 0.16),
-					CornerRadius: 3,
-					Padding:      core.Symmetric(0, 2),
-				}
-			case textview.PartRule:
-				return core.Style{
-					Background: colors.Line(),
-					Margin:     core.Symmetric(16, 0),
-				}
-			default:
-				return core.Style{}
+	styleOf := func(part textview.Part) core.Style {
+		s := st.Settings.Get()
+		fs := core.Points(s.FontSize)
+		lh := core.Points(float64(s.FontSize) * s.LineHeight)
+		codeFS := fs * 0.88
+		linkCol := LinkColor(cx)
+
+		switch part {
+		case textview.PartRoot:
+			return core.Style{
+				FontSize:   fs,
+				LineHeight: lh,
+				Color:      colors.Text(),
+				Gap:        12,
 			}
+		case textview.PartParagraph:
+			return core.Style{
+				FontSize:   fs,
+				LineHeight: lh,
+			}
+		case textview.PartHeading1:
+			return core.Style{
+				FontSize:   fs * 1.8,
+				LineHeight: fs * 2.3,
+				FontWeight: core.FontWeightSemibold,
+				Color:      colors.Text(),
+				Margin:     core.Edges{Top: 16, Bottom: 8},
+			}
+		case textview.PartHeading2:
+			return core.Style{
+				FontSize:   fs * 1.45,
+				LineHeight: fs * 1.9,
+				FontWeight: core.FontWeightSemibold,
+				Color:      colors.Text(),
+				Margin:     core.Edges{Top: 16, Bottom: 4},
+			}
+		case textview.PartHeading3:
+			return core.Style{
+				FontSize:   fs * 1.2,
+				LineHeight: fs * 1.6,
+				FontWeight: core.FontWeightSemibold,
+				Color:      colors.Text(),
+				Margin:     core.Edges{Top: 12, Bottom: 4},
+			}
+		case textview.PartHeading4, textview.PartHeading5, textview.PartHeading6:
+			return core.Style{
+				FontSize:   fs * 1.05,
+				LineHeight: lh,
+				FontWeight: core.FontWeightMedium,
+				Color:      colors.Text(),
+				Margin:     core.Edges{Top: 8, Bottom: 4},
+			}
+		case textview.PartLink:
+			return core.Style{
+				Color:               linkCol,
+				TextDecoration:      core.TextDecorationUnderline,
+				TextDecorationColor: linkCol.Faded(0.35),
+			}
+		case textview.PartBlockquote:
+			return core.Style{
+				Borders:      core.Edges{Left: 2},
+				BorderColors: core.EdgeColors{Left: colors.FieldBorder()},
+				Color:        colors.Muted(),
+				Padding:      core.Edges{Left: 16, Top: 4, Bottom: 4},
+			}
+		case textview.PartCodeBlock:
+			return core.Style{
+				Background:   colors.Inset(),
+				BorderColor:  colors.Border(),
+				BorderWidth:  1,
+				CornerRadius: 8,
+			}
+		case textview.PartCodeBlockCode:
+			return core.Style{
+				FontSize:   codeFS,
+				LineHeight: fs * 1.45,
+				Color:      colors.Code(),
+			}
+		case textview.PartCode:
+			return core.Style{
+				FontSize:     codeFS,
+				Background:   colors.Inset(),
+				BorderWidth:  1,
+				BorderColor:  colors.Line(),
+				Color:        colors.Code(),
+				CornerRadius: 4,
+				Padding:      core.Symmetric(2, 6),
+			}
+		case textview.PartTaskMarker:
+			return core.Style{
+				Width:        core.Pt(fs),
+				Height:       core.Pt(fs),
+				Margin:       core.Edges{Top: (lh - fs) / 2},
+				CornerRadius: 4,
+				BorderWidth:  1,
+				BorderColor:  colors.FieldBorder(),
+				Background:   colors.Field(),
+			}
+		case textview.PartTaskMarkerChecked:
+			return core.Style{
+				Background:  colors.Accent(),
+				BorderColor: colors.Accent(),
+				Color:       colors.OnAccent(),
+			}
+		case textview.PartTaskDone:
+			return core.Style{
+				Color:          colors.Faint(),
+				TextDecoration: core.TextDecorationNone,
+			}
+		case textview.PartMark:
+			return core.Style{
+				Background:   nsui.Alpha(LinkColor(cx), 0.16),
+				CornerRadius: 3,
+				Padding:      core.Symmetric(0, 2),
+			}
+		case textview.PartRule:
+			return core.Style{
+				Background: colors.Line(),
+				Margin:     core.Symmetric(16, 0),
+			}
+		default:
+			return core.Style{}
 		}
+	}
 
 	emptyView := core.View{
 		TestID: "preview-empty",
@@ -198,12 +220,12 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 		},
 		Children: []core.Node{
 			core.List{
-				TestID:        "doc-preview",
-				Ref:           &st.PreviewListRef,
-				Key: func(i int) any { return [2]int{st.DocLoadSeq.Get(), i} },
+				TestID: "doc-preview",
+				Ref:    &st.PreviewListRef,
+				Key:    func(i int) any { return [2]int{st.DocLoadSeq.Get(), i} },
 				Count: func() int {
 					n := len(blocks.Get())
-					if len(st.DocIndex.Get().Footnotes) > 0 {
+					if len(notesOf()) > 0 {
 						n++
 					}
 					return n
@@ -211,7 +233,7 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 				EstimatedSize: 56,
 				Empty:         emptyView,
 				Header: func() core.Node {
-					list := st.DocIndex.Get().Blocks
+					list := blocksOf()
 					if len(list) > 0 && list[0].Kind == markdown.KindFrontmatter {
 						return st.frontmatterBlock(cx, list[0])
 					}
@@ -220,10 +242,8 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 				Footer: core.View{
 					Style: core.Style{Height: core.Pt(32), FlexShrink: core.Shrink(0)},
 				},
-				OnViewableItemsChange: st.OnPreviewVisible,
-				OnScroll: func(core.ScrollEvent) {
-					st.OnPreviewScroll()
-				},
+				OnViewableItemsChange: onViewable,
+				OnScroll:              onScroll,
 				Style: core.Style{
 					FlexGrow:   1,
 					FlexShrink: core.Shrink(1),
@@ -232,7 +252,7 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 				},
 				Row: func(cx *core.Scope, row core.ListRow) core.Node {
 					blockAt := func() (markdown.Block, bool) {
-						list := st.DocIndex.Get().Blocks
+						list := blocks.Get()
 						i := row.Index()
 						if i < 0 || i >= len(list) {
 							return markdown.Block{}, false
@@ -256,16 +276,16 @@ func PreviewPane(cx *core.Scope, st *AppState) core.Node {
 						return nsui.TextView{
 							TestID: "preview-block",
 							MarkdownFunc: func() string {
-								blocks := st.DocIndex.Get().Blocks
-								notes := st.DocIndex.Get().Footnotes
+								list := blocks.Get()
+								notes := notesOf()
 								j := row.Index()
-								if j == len(blocks) && len(notes) > 0 {
+								if j == len(list) && len(notes) > 0 {
 									return footnoteSource(locales.For(cx).FootnotesTitle(), notes)
 								}
-								if j < 0 || j >= len(blocks) {
+								if j < 0 || j >= len(list) {
 									return ""
 								}
-								b := blocks[j]
+								b := list[j]
 								if b.Kind == markdown.KindFootnote || b.Kind == markdown.KindFrontmatter {
 									return ""
 								}

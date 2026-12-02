@@ -162,7 +162,8 @@ func TestSettingsCenteringAndDropdownPlacement(t *testing.T) {
 	}
 
 	// Centered at initial desktop width (1280), wider window (1600), and narrower window (820).
-	assertCentered("1280x820", true)
+	// At 1280 the column fills its pane, so only the 1600 case keeps an outer margin.
+	assertCentered("1280x820", false)
 	app.Resize(1600, 820)
 	app.Settle()
 	assertCentered("1600x820", true)
@@ -171,7 +172,7 @@ func TestSettingsCenteringAndDropdownPlacement(t *testing.T) {
 	assertCentered("820x620", false)
 	app.Resize(1280, 820)
 	app.Settle()
-	assertCentered("restored 1280x820", true)
+	assertCentered("restored 1280x820", false)
 
 	// Appearance frosted-glass transparency slider exists and updates live (no frostiness slider).
 	app.Press("id:settings-nav-appearance")

@@ -11,8 +11,10 @@ import (
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"github.com/nsgo-dev/nsgo/updater"
 
 	"aimimd/internal/session"
+	"aimimd/internal/translate"
 	"aimimd/locales"
 )
 
@@ -39,24 +41,24 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 						ID:    "general-main",
 						Title: tr.SettingsGeneral(),
 						Items: []nsui.SettingsItem{
-								{
-									ID:          "language",
-									Title:       tr.SetLanguage(),
-									Description: tr.SetLanguageDesc(),
-									Control: selectField[string]{
-										TestID: "set-language",
-										Label:  tr.SetLanguage(),
-										Value:  func() string { return st.Settings.Get().Language },
-										OnChange: func(v string) {
-											st.UpdateSettings(func(s *session.Settings) { s.Language = v })
-										},
-										Options: []nsui.Option[string]{
-											{Value: "zh-Hans", Label: tr.LangZhHans()},
-											{Value: "en", Label: tr.LangEn()},
-										},
-										Width: 160,
+							{
+								ID:          "language",
+								Title:       tr.SetLanguage(),
+								Description: tr.SetLanguageDesc(),
+								Control: selectField[string]{
+									TestID: "set-language",
+									Label:  tr.SetLanguage(),
+									Value:  func() string { return st.Settings.Get().Language },
+									OnChange: func(v string) {
+										st.UpdateSettings(func(s *session.Settings) { s.Language = v })
 									},
+									Options: []nsui.Option[string]{
+										{Value: "zh-Hans", Label: tr.LangZhHans()},
+										{Value: "en", Label: tr.LangEn()},
+									},
+									Width: 160,
 								},
+							},
 							{
 								ID:          "default-view",
 								Title:       tr.SetDefaultView(),
@@ -120,67 +122,67 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 									},
 								},
 							},
-								{
-									ID:          "sidebar-material",
-									Title:       tr.SetSidebarMaterial(),
-									Description: tr.SetSidebarMaterialDesc(),
-									Control: nsui.Switch{
-										TestID:  "set-material",
-										Checked: func() bool { return st.Settings.Get().SidebarMaterial },
-										OnChange: func(on bool) {
-											st.UpdateSettings(func(s *session.Settings) { s.SidebarMaterial = on })
+							{
+								ID:          "sidebar-material",
+								Title:       tr.SetSidebarMaterial(),
+								Description: tr.SetSidebarMaterialDesc(),
+								Control: nsui.Switch{
+									TestID:  "set-material",
+									Checked: func() bool { return st.Settings.Get().SidebarMaterial },
+									OnChange: func(on bool) {
+										st.UpdateSettings(func(s *session.Settings) { s.SidebarMaterial = on })
+									},
+								},
+							},
+							{
+								ID:          "glass-transparency",
+								Title:       tr.SetGlassTransparency(),
+								Description: tr.SetGlassTransparencyDesc(),
+								Control: core.View{
+									Style: core.Style{
+										Direction:  core.Row,
+										AlignItems: core.AlignCenter,
+										Gap:        10,
+									},
+									Children: []core.Node{
+										nsui.Slider{
+											TestID:   "set-glass-transparency",
+											Label:    tr.SetGlassTransparency(),
+											Min:      0,
+											Max:      100,
+											Disabled: func() bool { return !st.Settings.Get().SidebarMaterial },
+											Value:    func() float64 { return float64(st.Settings.Get().SidebarGlassTransparency) },
+											OnChange: func(v float64) {
+												pct := int(math.Round(v))
+												st.UpdateSettingsLive(func(s *session.Settings) { s.SidebarGlassTransparency = pct })
+											},
+											ValueText: func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) },
+											Style:     core.Style{Width: core.Pt(148)},
+										},
+										core.Text{
+											TestID: "set-glass-transparency-val",
+											ContentFunc: func() string {
+												return fmt.Sprintf("%d%%", st.Settings.Get().SidebarGlassTransparency)
+											},
+											StyleFunc: func() core.Style {
+												col := colors.Muted()
+												if !st.Settings.Get().SidebarMaterial {
+													col = colors.Faint()
+												}
+												return core.Style{
+													Width:       core.Pt(38),
+													TextAlign:   core.TextAlignEnd,
+													FontSize:    12,
+													FontVariant: core.FontTabularNums,
+													Color:       col,
+												}
+											},
 										},
 									},
 								},
-								{
-									ID:          "glass-transparency",
-									Title:       tr.SetGlassTransparency(),
-									Description: tr.SetGlassTransparencyDesc(),
-									Control: core.View{
-										Style: core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
-											Gap:        10,
-										},
-										Children: []core.Node{
-											nsui.Slider{
-												TestID:   "set-glass-transparency",
-												Label:    tr.SetGlassTransparency(),
-												Min:      0,
-												Max:      100,
-												Disabled: func() bool { return !st.Settings.Get().SidebarMaterial },
-												Value:    func() float64 { return float64(st.Settings.Get().SidebarGlassTransparency) },
-												OnChange: func(v float64) {
-													pct := int(math.Round(v))
-													st.UpdateSettingsLive(func(s *session.Settings) { s.SidebarGlassTransparency = pct })
-												},
-												ValueText: func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) },
-												Style:     core.Style{Width: core.Pt(148)},
-											},
-											core.Text{
-												TestID: "set-glass-transparency-val",
-												ContentFunc: func() string {
-													return fmt.Sprintf("%d%%", st.Settings.Get().SidebarGlassTransparency)
-												},
-												StyleFunc: func() core.Style {
-													col := colors.Muted()
-													if !st.Settings.Get().SidebarMaterial {
-														col = colors.Faint()
-													}
-													return core.Style{
-														Width:       core.Pt(38),
-														TextAlign:   core.TextAlignEnd,
-														FontSize:    12,
-														FontVariant: core.FontTabularNums,
-														Color:       col,
-													}
-												},
-											},
-										},
-									},
-								},
-								{
-									ID:          "show-outline",
+							},
+							{
+								ID:          "show-outline",
 								Title:       tr.SetShowOutline(),
 								Description: tr.SetShowOutlineDesc(),
 								Control: nsui.Switch{
@@ -228,28 +230,28 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 									},
 								},
 							},
-								{
-									ID:          "editor-font-size",
-									Title:       tr.SetEditorFontSize(),
-									Description: tr.SetEditorFontSizeDesc(),
-									Control: selectField[int]{
-										TestID: "set-editor-fontsize",
-										Label:  tr.SetEditorFontSize(),
-										Value:  func() int { return st.Settings.Get().EditorFontSize },
-										OnChange: func(v int) {
-											st.UpdateSettings(func(s *session.Settings) { s.EditorFontSize = v })
-										},
-										Options: []nsui.Option[int]{
-											{Value: 12, Label: "12 px"},
-											{Value: 13, Label: "13 px"},
-											{Value: 14, Label: "14 px"},
-											{Value: 15, Label: "15 px"},
-											{Value: 16, Label: "16 px"},
-											{Value: 18, Label: "18 px"},
-										},
-										Width: 140,
+							{
+								ID:          "editor-font-size",
+								Title:       tr.SetEditorFontSize(),
+								Description: tr.SetEditorFontSizeDesc(),
+								Control: selectField[int]{
+									TestID: "set-editor-fontsize",
+									Label:  tr.SetEditorFontSize(),
+									Value:  func() int { return st.Settings.Get().EditorFontSize },
+									OnChange: func(v int) {
+										st.UpdateSettings(func(s *session.Settings) { s.EditorFontSize = v })
 									},
+									Options: []nsui.Option[int]{
+										{Value: 12, Label: "12 px"},
+										{Value: 13, Label: "13 px"},
+										{Value: 14, Label: "14 px"},
+										{Value: 15, Label: "15 px"},
+										{Value: 16, Label: "16 px"},
+										{Value: 18, Label: "18 px"},
+									},
+									Width: 140,
 								},
+							},
 						},
 					},
 				},
@@ -263,65 +265,65 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 						ID:    "reading-typo",
 						Title: tr.SettingsReading(),
 						Items: []nsui.SettingsItem{
-								{
-									ID:          "reading-font-size",
-									Title:       tr.SetReadingFontSize(),
-									Description: tr.SetReadingFontSizeDesc(),
-									Control: selectField[int]{
-										TestID: "set-reading-fontsize",
-										Label:  tr.SetReadingFontSize(),
-										Value:  func() int { return st.Settings.Get().FontSize },
-										OnChange: func(v int) {
-											st.UpdateSettings(func(s *session.Settings) { s.FontSize = v })
-										},
-										Options: []nsui.Option[int]{
-											{Value: 13, Label: tr.FontSmall()},
-											{Value: 15, Label: tr.FontStandard()},
-											{Value: 17, Label: tr.FontLarge()},
-											{Value: 19, Label: tr.FontXLarge()},
-										},
-										Width: 160,
+							{
+								ID:          "reading-font-size",
+								Title:       tr.SetReadingFontSize(),
+								Description: tr.SetReadingFontSizeDesc(),
+								Control: selectField[int]{
+									TestID: "set-reading-fontsize",
+									Label:  tr.SetReadingFontSize(),
+									Value:  func() int { return st.Settings.Get().FontSize },
+									OnChange: func(v int) {
+										st.UpdateSettings(func(s *session.Settings) { s.FontSize = v })
 									},
-								},
-								{
-									ID:          "reading-width",
-									Title:       tr.SetReadingWidth(),
-									Description: tr.SetReadingWidthDesc(),
-									Control: selectField[int]{
-										TestID: "set-reading-width",
-										Label:  tr.SetReadingWidth(),
-										Value:  func() int { return st.Settings.Get().PageWidth },
-										OnChange: func(v int) {
-											st.UpdateSettings(func(s *session.Settings) { s.PageWidth = v })
-										},
-										Options: []nsui.Option[int]{
-											{Value: 640, Label: tr.PageWidthCompact()},
-											{Value: 720, Label: tr.PageWidthStandard()},
-											{Value: 880, Label: tr.PageWidthWide()},
-											{Value: 0, Label: tr.PageWidthFull()},
-										},
-										Width: 160,
+									Options: []nsui.Option[int]{
+										{Value: 13, Label: tr.FontSmall()},
+										{Value: 15, Label: tr.FontStandard()},
+										{Value: 17, Label: tr.FontLarge()},
+										{Value: 19, Label: tr.FontXLarge()},
 									},
+									Width: 160,
 								},
-								{
-									ID:          "reading-line-height",
-									Title:       tr.SetLineHeight(),
-									Description: tr.SetLineHeightDesc(),
-									Control: selectField[float64]{
-										TestID: "set-line-height",
-										Label:  tr.SetLineHeight(),
-										Value:  func() float64 { return st.Settings.Get().LineHeight },
-										OnChange: func(v float64) {
-											st.UpdateSettings(func(s *session.Settings) { s.LineHeight = v })
-										},
-										Options: []nsui.Option[float64]{
-											{Value: 1.6, Label: tr.LineHeightCompact()},
-											{Value: 1.85, Label: tr.LineHeightStandard()},
-											{Value: 2.1, Label: tr.LineHeightRelaxed()},
-										},
-										Width: 160,
+							},
+							{
+								ID:          "reading-width",
+								Title:       tr.SetReadingWidth(),
+								Description: tr.SetReadingWidthDesc(),
+								Control: selectField[int]{
+									TestID: "set-reading-width",
+									Label:  tr.SetReadingWidth(),
+									Value:  func() int { return st.Settings.Get().PageWidth },
+									OnChange: func(v int) {
+										st.UpdateSettings(func(s *session.Settings) { s.PageWidth = v })
 									},
+									Options: []nsui.Option[int]{
+										{Value: 640, Label: tr.PageWidthCompact()},
+										{Value: 720, Label: tr.PageWidthStandard()},
+										{Value: 880, Label: tr.PageWidthWide()},
+										{Value: 0, Label: tr.PageWidthFull()},
+									},
+									Width: 160,
 								},
+							},
+							{
+								ID:          "reading-line-height",
+								Title:       tr.SetLineHeight(),
+								Description: tr.SetLineHeightDesc(),
+								Control: selectField[float64]{
+									TestID: "set-line-height",
+									Label:  tr.SetLineHeight(),
+									Value:  func() float64 { return st.Settings.Get().LineHeight },
+									OnChange: func(v float64) {
+										st.UpdateSettings(func(s *session.Settings) { s.LineHeight = v })
+									},
+									Options: []nsui.Option[float64]{
+										{Value: 1.6, Label: tr.LineHeightCompact()},
+										{Value: 1.85, Label: tr.LineHeightStandard()},
+										{Value: 2.1, Label: tr.LineHeightRelaxed()},
+									},
+									Width: 160,
+								},
+							},
 						},
 					},
 				},
@@ -369,6 +371,139 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 				},
 			},
 			{
+				ID:    "translation",
+				Title: tr.Translate(),
+				Icon:  lucide.Languages,
+				Groups: []nsui.SettingsGroup{
+					{
+						ID:    "translation-endpoint",
+						Title: tr.Translate(),
+						Items: func() []nsui.SettingsItem {
+							items := []nsui.SettingsItem{
+								{
+									ID:          "translate-engine",
+									Title:       tr.TranslateEngine(),
+									Description: tr.TranslateEngineDesc(),
+									Control: nsui.Tabs[string]{
+										TestID:         "set-translate-engine",
+										Value:          func() string { return st.translateEngine() },
+										OnChange:       func(v string) { st.setTranslateField(func(s *session.Settings) { s.TranslateEngine = v }) },
+										Style:          segmentedOuter,
+										TabStyle:       segmentedInner,
+										IndicatorStyle: segmentedInner,
+										Options: []nsui.Option[string]{
+											{Value: translate.EngineFree, Label: tr.TranslateEngineFree()},
+											{Value: translate.EngineLLM, Label: tr.TranslateEngineLLM()},
+										},
+									},
+								},
+							}
+							if st.translateEngine() == translate.EngineFree {
+								items = append(items, nsui.SettingsItem{
+									ID:          "translate-free-provider",
+									Title:       tr.TranslateFreeProvider(),
+									Description: tr.TranslateFreeProviderDesc(),
+									Control: selectField[string]{
+										TestID: "set-translate-free-provider",
+										Label:  tr.TranslateFreeProvider(),
+										Value:  func() string { return string(st.freeProvider()) },
+										OnChange: func(v string) {
+											st.setTranslateField(func(s *session.Settings) { s.TranslateFreeProvider = v })
+										},
+										Options: []nsui.Option[string]{
+											{Value: "google", Label: tr.TranslateProviderGoogle()},
+											{Value: "microsoft", Label: tr.TranslateProviderMicrosoft()},
+											{Value: "yandex", Label: tr.TranslateProviderYandex()},
+											{Value: "iciba", Label: tr.TranslateProviderICiba()},
+										},
+										Width: 180,
+									},
+								})
+							}
+							if st.translateEngine() == translate.EngineLLM {
+								items = append(items,
+									nsui.SettingsItem{
+										ID:          "translate-base-url",
+										Title:       tr.TranslateBaseURL(),
+										Description: tr.TranslateBaseURLDesc(),
+										Control: base.Input{
+											TestID:      "set-translate-base-url",
+											Value:       func() string { return st.Settings.Get().TranslateBaseURL },
+											OnChange:    func(v string) { st.setTranslateField(func(s *session.Settings) { s.TranslateBaseURL = v }) },
+											Placeholder: tr.TranslateBaseURLPlaceholder(),
+											Label:       tr.TranslateBaseURL(),
+											Style:       core.Style{Width: core.Pt(280), FontSize: 13},
+											StyleFunc: func() core.Style {
+												return core.Style{Color: colors.Text(), PlaceholderColor: colors.Faint(), SelectionColor: colors.Info()}
+											},
+										},
+									},
+									nsui.SettingsItem{
+										ID:          "translate-model",
+										Title:       tr.TranslateModel(),
+										Description: tr.TranslateModelDesc(),
+										Control: base.Input{
+											TestID:      "set-translate-model",
+											Value:       func() string { return st.Settings.Get().TranslateModel },
+											OnChange:    func(v string) { st.setTranslateField(func(s *session.Settings) { s.TranslateModel = v }) },
+											Placeholder: tr.TranslateModelPlaceholder(),
+											Label:       tr.TranslateModel(),
+											Style:       core.Style{Width: core.Pt(280), FontSize: 13},
+											StyleFunc: func() core.Style {
+												return core.Style{Color: colors.Text(), PlaceholderColor: colors.Faint(), SelectionColor: colors.Info()}
+											},
+										},
+									},
+									nsui.SettingsItem{
+										ID:          "translate-api-key",
+										Title:       tr.TranslateAPIKey(),
+										Description: tr.TranslateAPIKeyDesc(),
+										Control: base.Input{
+											TestID:      "set-translate-api-key",
+											Value:       func() string { return st.Settings.Get().TranslateAPIKey },
+											OnChange:    func(v string) { st.setTranslateField(func(s *session.Settings) { s.TranslateAPIKey = v }) },
+											Placeholder: tr.TranslateAPIKeyPlaceholder(),
+											Label:       tr.TranslateAPIKey(),
+											Masked:      true,
+											Style:       core.Style{Width: core.Pt(280), FontSize: 13},
+											StyleFunc: func() core.Style {
+												return core.Style{Color: colors.Text(), PlaceholderColor: colors.Faint(), SelectionColor: colors.Info()}
+											},
+										},
+									},
+								)
+							}
+							items = append(items, nsui.SettingsItem{
+								ID:    "translate-test",
+								Title: tr.TranslateTest(),
+								Control: nsui.Button{
+									Text:    tr.TranslateTest(),
+									Variant: nsui.ButtonSecondary,
+									OnPress: st.TestTranslateConnection,
+								},
+							})
+							return items
+						}(),
+					},
+					{
+						ID:    "translation-cache",
+						Title: tr.TranslateClearCache(),
+						Items: []nsui.SettingsItem{
+							{
+								ID:          "translate-clear-cache",
+								Title:       tr.TranslateClearCache(),
+								Description: tr.TranslateClearCacheDesc(),
+								Control: nsui.Button{
+									Text:    tr.TranslateClearCache(),
+									Variant: nsui.ButtonOutline,
+									OnPress: st.ClearTranslationCache,
+								},
+							},
+						},
+					},
+				},
+			},
+			{
 				ID:    "about",
 				Title: tr.SettingsAbout(),
 				Icon:  lucide.Info,
@@ -391,6 +526,16 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 									StyleFunc: func() core.Style {
 										return core.Style{FontSize: 13, FontVariant: core.FontTabularNums, Color: colors.Muted()}
 									},
+								},
+							},
+							{
+								ID:          "check-updates",
+								Title:       tr.CheckForUpdates(),
+								Description: tr.CheckForUpdatesDesc(),
+								Control: nsui.Button{
+									Text:    tr.CheckForUpdates(),
+									Variant: nsui.ButtonSecondary,
+									OnPress: func() { updater.Check(cx) },
 								},
 							},
 							{
@@ -518,18 +663,18 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 					})
 				}
 
-					leftPane := core.View{
-						TestID: "settings-sidebar",
-						Style: core.Style{
-							Width:      core.Pt(sidebarDefaultWidth),
-							Height:     core.Pct(100),
-							MinHeight:  core.Pt(0),
-							FlexShrink: core.Shrink(0),
-							Overflow:   core.Hidden,
-						},
-						Children: []core.Node{
-							sidebarGlassBackdrop(cx, st),
-							// Top draggable row holding the back button aligned with sidebar chromeInset.
+				leftPane := core.View{
+					TestID: "settings-sidebar",
+					Style: core.Style{
+						Width:      core.Pt(sidebarDefaultWidth),
+						Height:     core.Pct(100),
+						MinHeight:  core.Pt(0),
+						FlexShrink: core.Shrink(0),
+						Overflow:   core.Hidden,
+					},
+					Children: []core.Node{
+						sidebarGlassBackdrop(cx, st),
+						// Top draggable row holding the back button aligned with sidebar chromeInset.
 						core.View{
 							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 							StyleFunc: func() core.Style {
@@ -682,28 +827,28 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 					},
 				}
 
-					// Right detailed settings pane top draggable band (48pt caption area).
-					detailHeader := core.View{
-						TestID:  "settings-drag-header",
-						Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-						StyleFunc: func() core.Style {
-							safe := core.Insets(cx)
-							return core.Style{
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyEnd,
-								Height:         core.Pt(nsui.ShellHeaderHeight(cx) + safe.Top),
-								Padding: core.Edges{
-									Top:   safe.Top,
-									Right: titleBarRightReserve(cx) + safe.Right,
-								},
-								FlexShrink: core.Shrink(0),
-							}
-						},
-						Children: []core.Node{
-							windowControls(cx),
-						},
-					}
+				// Right detailed settings pane top draggable band (48pt caption area).
+				detailHeader := core.View{
+					TestID:  "settings-drag-header",
+					Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+					StyleFunc: func() core.Style {
+						safe := core.Insets(cx)
+						return core.Style{
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyEnd,
+							Height:         core.Pt(nsui.ShellHeaderHeight(cx) + safe.Top),
+							Padding: core.Edges{
+								Top:   safe.Top,
+								Right: titleBarRightReserve(cx) + safe.Right,
+							},
+							FlexShrink: core.Shrink(0),
+						}
+					},
+					Children: []core.Node{
+						windowControls(cx),
+					},
+				}
 
 				buildItemRow := func(cat nsui.SettingsCategory, item nsui.SettingsItem, showTopBorder bool) core.Node {
 					var textCol []core.Node
@@ -863,46 +1008,46 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 								})
 							}
 
-								headingTitle := tr.SettingsTitle()
-								if searching {
-									headingTitle = tr.Search()
-								} else if sel >= 0 {
-									headingTitle = categories[sel].Title
-								}
+							headingTitle := tr.SettingsTitle()
+							if searching {
+								headingTitle = tr.Search()
+							} else if sel >= 0 {
+								headingTitle = categories[sel].Title
+							}
 
-								columnChildren := make([]core.Node, 0, len(nodes)+1)
-								columnChildren = append(columnChildren, core.Text{
-									TestID:   "settings-detail-title",
-									MaxLines: 1,
-									Content:  headingTitle,
-									StyleFunc: func() core.Style {
-										return core.Style{
-											FontSize:   20,
-											FontWeight: core.FontWeightSemibold,
-											Color:      colors.Text(),
-											Margin:     core.Edges{Bottom: 16},
-										}
-									},
-								})
-								columnChildren = append(columnChildren, nodes...)
+							columnChildren := make([]core.Node, 0, len(nodes)+1)
+							columnChildren = append(columnChildren, core.Text{
+								TestID:   "settings-detail-title",
+								MaxLines: 1,
+								Content:  headingTitle,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize:   20,
+										FontWeight: core.FontWeightSemibold,
+										Color:      colors.Text(),
+										Margin:     core.Edges{Bottom: 16},
+									}
+								},
+							})
+							columnChildren = append(columnChildren, nodes...)
 
-								return core.View{
-									Style: core.Style{
-										Width:      core.Pct(100),
-										AlignItems: core.AlignCenter,
-									},
-									Children: []core.Node{
-										core.View{
-											TestID: "settings-detail-column",
-											Style: core.Style{
-												Width:    core.Pct(100),
-												MaxWidth: core.Pt(720),
-												Padding:  core.Edges{Left: 32, Right: 32, Top: 4, Bottom: 32},
-											},
-											Children: columnChildren,
+							return core.View{
+								Style: core.Style{
+									Width:      core.Pct(100),
+									AlignItems: core.AlignCenter,
+								},
+								Children: []core.Node{
+									core.View{
+										TestID: "settings-detail-column",
+										Style: core.Style{
+											Width:    core.Pct(100),
+											MaxWidth: core.Pt(1080),
+											Padding:  core.Edges{Left: 32, Right: 32, Top: 4, Bottom: 32},
 										},
+										Children: columnChildren,
 									},
-								}
+								},
+							}
 						}),
 					},
 				}

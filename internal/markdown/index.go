@@ -56,7 +56,7 @@ type Heading struct {
 // Footnote is one referenced footnote definition, in first-reference order.
 type Footnote struct {
 	Label    string
-	Number   int // 1-based reference order
+	Number   int    // 1-based reference order
 	Source   string // definition body without the "[^label]:" prefix
 	Line     int    // 0-based definition line
 	RefBlock int    // block index of the first reference, -1 if none
@@ -234,7 +234,7 @@ func Parse(src string) Index {
 	return Index{
 		Blocks:    blocks,
 		Headings:  headings,
-		Footnotes: extractFootnotes(blocks),
+		Footnotes: ExtractFootnotes(blocks),
 		LineCount: lineCount,
 		WordCount: words,
 		CharCount: chars,
@@ -616,9 +616,9 @@ type footnoteDef struct {
 	line  int
 }
 
-// extractFootnotes numbers the definitions that are actually referenced, in
+// ExtractFootnotes numbers the definitions that are actually referenced, in
 // the order their first reference appears, and drops unreferenced ones.
-func extractFootnotes(blocks []Block) []Footnote {
+func ExtractFootnotes(blocks []Block) []Footnote {
 	defs := make(map[string]footnoteDef)
 	for _, b := range blocks {
 		if b.Kind != KindFootnote {

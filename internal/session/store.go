@@ -57,6 +57,11 @@ type Settings struct {
 	EditorFontSize           int       `json:"editorFontSize"`           // default 14
 	AutoSave                 bool      `json:"autoSave"`                 // default true
 	AutoSaveDelayMs          int       `json:"autoSaveDelayMs"`          // default 1000
+	TranslateBaseURL         string    `json:"translateBaseURL"`         // empty means the built-in default
+	TranslateModel           string    `json:"translateModel"`           // empty means the built-in default
+	TranslateAPIKey          string    `json:"translateAPIKey"`          // local plain text; env vars override
+	TranslateEngine          string    `json:"translateEngine"`          // "free" (default) or "llm"
+	TranslateFreeProvider    string    `json:"translateFreeProvider"`    // "google" (default), "microsoft", "yandex", "iciba"
 }
 
 // WindowState remembers the last window frame and maximized state.
@@ -129,6 +134,8 @@ func DefaultSettings() Settings {
 		EditorFontSize:           14,
 		AutoSave:                 true,
 		AutoSaveDelayMs:          1000,
+		TranslateEngine:          "free",
+		TranslateFreeProvider:    "google",
 	}
 }
 
@@ -171,6 +178,19 @@ func (s *Settings) Normalize() {
 	}
 	if s.AutoSaveDelayMs < 300 || s.AutoSaveDelayMs > 10000 {
 		s.AutoSaveDelayMs = def.AutoSaveDelayMs
+	}
+	s.TranslateBaseURL = strings.TrimSpace(s.TranslateBaseURL)
+	s.TranslateModel = strings.TrimSpace(s.TranslateModel)
+	s.TranslateAPIKey = strings.TrimSpace(s.TranslateAPIKey)
+	switch s.TranslateEngine {
+	case "free", "llm":
+	default:
+		s.TranslateEngine = "free"
+	}
+	switch s.TranslateFreeProvider {
+	case "google", "microsoft", "yandex", "iciba":
+	default:
+		s.TranslateFreeProvider = "google"
 	}
 }
 
