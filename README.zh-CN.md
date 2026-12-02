@@ -45,6 +45,7 @@ AimiMD 是一款基于 **Go** 与 **[NSGo](https://github.com/nsgo-dev/nsgo) v0.
   - 无法识别的非 UTF 编码文件自动以只读模式打开，避免破坏原文件。
   - 支持防抖自动保存（停止输入约 1 秒写入），并具备外部磁盘修改检测与冲突保护（覆盖磁盘 / 放弃更改并重载 / 另存副本）。
 - **文档翻译阅读**：默认使用免费接口把外文文档整篇翻译成简体中文，设置里可选 Google、Microsoft、Yandex、爱词霸；需要更高质量时可切换任意 OpenAI 兼容 LLM（已预填 DeepSeek）。按块后台回填，完成一块显示一块；代码与公式原样保留，译文按原文块与引擎缓存，再次打开不再请求。免费引擎失败且已配置 LLM Key 时自动回退。译文只读、不写回文件，左侧大纲同步显示中文标题。
+- **阅读细节**：正文图片点击打开灯箱，支持滚轮缩放、拖动平移与双击适应窗口；代码块一键复制；行内公式在段落内正常排版；点过文档内链接后，`Alt+Left` 回到离开时的阅读位置，没有历史时仍返回上一级目录。
 - **双语界面**：内置 **简体中文** 与 **English**，支持实时无缝切换。
 
 ## 下载与安装（Windows x64）
@@ -53,8 +54,8 @@ AimiMD 是一款基于 **Go** 与 **[NSGo](https://github.com/nsgo-dev/nsgo) v0.
 
 前往 [Releases 页面](https://github.com/qingbird1983/AimiMD/releases) 下载：
 
-- **安装版**：`aimimd-0.2.0-windows-x64-setup.exe`（推荐）
-- **绿色便携版**：`aimimd-0.2.0-windows-x64-portable.zip`（解压后直接运行 `AimiMD.exe`）
+- **安装版**：`aimimd-0.4.0-windows-x64-setup.exe`（推荐）
+- **绿色便携版**：`aimimd-0.4.0-windows-x64-portable.zip`（解压后直接运行 `AimiMD.exe`）
 
 ### 方式二：PowerShell 一键安装
 
@@ -75,7 +76,7 @@ irm https://github.com/qingbird1983/AimiMD/releases/latest/download/install.ps1 
 | `Ctrl+Shift+S` | 另存为… |
 | `Ctrl+\` | 循环切换视图模式（阅读 / 分栏 / 仅编辑） |
 | `Ctrl+T` | 翻译文档 / 返回原文 |
-| `Alt+←` | 返回上一级文件夹 |
+| `Alt+←` | 有跳转历史时回到上一阅读位置，否则返回上一级文件夹 |
 | `Ctrl+F` | 查找 |
 | `Ctrl+H` | 查找与替换 |
 | `F3` / `Shift+F3` | 下一个 / 上一个匹配项 |

@@ -168,7 +168,7 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 									st.AddWorkspaceRoot(f.Path)
 									continue
 								}
-								st.OpenDocument(f.Path)
+								st.OpenDocumentFromUser(f.Path)
 							}
 						},
 						StyleFunc: func() core.Style {
@@ -754,6 +754,10 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 			FindBar(cx, st),
 			bodyArea,
 			StatusBar(cx, st),
+			core.Show{
+				When: func() bool { return st.ImageViewer.Get().Open },
+				Then: func(cx *core.Scope) core.Node { return ImageViewerOverlay(cx, st) },
+			},
 		},
 	}
 }

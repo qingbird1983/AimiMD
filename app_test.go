@@ -585,6 +585,90 @@ func TestReadingSyntaxFixture(t *testing.T) {
 	app.Screenshot("06-reading-syntax-dark")
 }
 
+func TestReadingExtrasImageViewerAndHistory(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	fixtureDir := filepath.Join(filepath.Dir(thisFile), "docs", "fixtures")
+	raw, err := os.ReadFile(filepath.Join(fixtureDir, "reading-syntax.md"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	icon, err := os.ReadFile(filepath.Join(fixtureDir, "Icon.png"))
+	if err != nil {
+		t.Fatalf("read icon: %v", err)
+	}
+
+	wsDir := t.TempDir()
+	docPath := filepath.Join(wsDir, "reading-syntax.md")
+	iconPath := filepath.Join(wsDir, "Icon.png")
+	missingPath := filepath.Join(wsDir, "missing-image.md")
+	if err := os.WriteFile(docPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(iconPath, icon, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(missingPath, []byte("# Missing\n\n![](missing.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, app := startDesktopApp(t, nil)
+	settled(app, func() {
+		st.OpenWorkspace(wsDir)
+		st.OpenDocument(docPath)
+	})
+	app.Advance(300 * time.Millisecond)
+	app.Settle()
+
+	// The lightbox opens over the page and Escape dismisses it.
+	settled(app, func() { st.OpenImage(iconPath, "AimiMD") })
+	app.Advance(50 * time.Millisecond)
+	app.Settle()
+	app.Find("id:image-viewer")
+	app.Find("id:image-viewer-image")
+	if got := app.Find("id:image-viewer-caption-text").Text; !strings.Contains(got, "100%") {
+		t.Errorf("lightbox caption = %q, want a fitted 100%%", got)
+	}
+	app.Screenshot("07-image-viewer")
+	app.Key("escape")
+	app.Settle()
+	if st.ImageViewer.GetUntracked().Open {
+		t.Fatal("Escape left the lightbox open")
+	}
+	app.WaitForGone("id:image-viewer", time.Second)
+
+	// Scrolling back and forth over the inline formulas keeps the preview's
+	// re-created formula canvases in step with NSGo's commit checks.
+	for _, anchor := range []string{"数学公式", "Mermaid 图表", "数学公式", "链接与图片"} {
+		settled(app, func() { st.HandleLink("#" + markdown.Slug(anchor)) })
+		app.Advance(150 * time.Millisecond)
+		app.Settle()
+	}
+
+	// A heading link records the reading place, and Alt+Left returns to it.
+	st.ClearNavHistory()
+	settled(app, func() { st.TopBlock.Set(0) })
+	app.Settle()
+	before := st.TopBlock.GetUntracked()
+	settled(app, func() { st.HandleLink("#" + markdown.Slug("数学公式")) })
+	app.Advance(300 * time.Millisecond)
+	app.Settle()
+	if st.TopBlock.GetUntracked() == before {
+		t.Fatal("heading link did not move the reading place")
+	}
+	app.Key("alt+left")
+	app.Settle()
+	if got := st.TopBlock.GetUntracked(); got != before {
+		t.Errorf("Alt+Left returned to block %d, want %d", got, before)
+	}
+
+	// A picture that cannot load shows a placeholder instead of blank space.
+	settled(app, func() { st.OpenDocumentFromUser(missingPath) })
+	app.Advance(300 * time.Millisecond)
+	app.Settle()
+	app.Find("id:preview-image-failed")
+	app.Screenshot("08-image-failed")
+}
+
 func TestVisualSnapshots(t *testing.T) {
 	wsDir := t.TempDir()
 	guidesDir := filepath.Join(wsDir, "guides")

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/diagram"
@@ -9,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"aimimd/internal/markdown"
@@ -298,11 +301,13 @@ func previewPane(cx *core.Scope, st *AppState,
 							Selectable:  true,
 							OpenLinks:   false,
 							OnLinkPress: func(e textview.LinkPressEvent) { st.HandleLink(e.URL) },
-							RenderMath:  nil,
+							RenderMath:  formula.RenderMath,
 							RenderImage: func(cx *core.Scope, im textview.Image) core.Node {
 								return st.renderImage(cx, im)
 							},
-							Search: st.PreviewSearch,
+							CodeBlockActions:      []textview.CodeAction{{ID: textview.CopyAction, Label: locales.CopyCode(cx)}},
+							RenderCodeBlockAction: codeBlockAction,
+							Search:                st.PreviewSearch,
 						}
 					}
 					diagramNode := func(cx *core.Scope) core.Node {
@@ -361,6 +366,18 @@ func previewPane(cx *core.Scope, st *AppState,
 				},
 			},
 		},
+	}
+}
+
+// codeBlockAction draws the copy button over a code block: one quiet glyph
+// that turns into a check while the copied code is on the clipboard.
+func codeBlockAction(cx *core.Scope, a textview.CodeBlockAction) core.Node {
+	colors := nsui.ColorsOf(cx)
+	tint := func() core.Color { return colors.Muted() }
+	return core.Show{
+		When: a.Done,
+		Then: func(cx *core.Scope) core.Node { return nsui.Icon(lucide.Check, 14, tint) },
+		Else: func(cx *core.Scope) core.Node { return nsui.Icon(lucide.Copy, 14, tint) },
 	}
 }
 
@@ -503,7 +520,44 @@ func footnoteSource(title string, notes []markdown.Footnote) string {
 func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
 	src := st.resolveAsset(im.Src)
 	natural := core.NewSignal(cx, core.Size{})
+	failed := core.NewSignal(cx, false)
+	missing := localAssetMissing(src)
 	return core.Func(func(cx *core.Scope) core.Node {
+		if failed.Get() || missing {
+			rel := im.Src
+			name := im.Alt
+			if name == "" {
+				name = filepath.Base(rel)
+			}
+			return core.View{
+				TestID: "preview-image-failed",
+				Style: core.Style{
+					Width:          core.Pct(100),
+					Height:         core.Pt(160),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					BorderColor:    nsui.ColorsOf(cx).Border(),
+					BorderWidth:    1,
+					BorderStyle:    core.BorderDashed,
+					CornerRadius:   8,
+				},
+				Children: []core.Node{
+					core.Text{
+						Content: locales.For(cx).ImageUnavailable(name),
+						StyleFunc: func() core.Style {
+							return core.Style{Color: nsui.ColorsOf(cx).Muted(), FontSize: core.Points(13)}
+						},
+					},
+					core.Text{
+						Content:  rel,
+						MaxLines: 1,
+						StyleFunc: func() core.Style {
+							return core.Style{Color: nsui.ColorsOf(cx).Faint(), FontSize: core.Points(11), Margin: core.Edges{Top: 6}}
+						},
+					},
+				},
+			}
+		}
 		return core.View{
 			Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter},
 			Children: []core.Node{
@@ -511,7 +565,14 @@ func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
 					Source: core.Src(src),
 					Label:  im.Alt,
 					OnLoad: func(size core.Size) {
+						st.imageSizes.Store(src, size)
 						st.CX.Post(func() { natural.Set(size) })
+					},
+					OnError: func(error) {
+						st.CX.Post(func() { failed.Set(true) })
+					},
+					OnPress: func(core.PressEvent) {
+						st.OpenImage(src, im.Alt)
 					},
 					StyleFunc: func() core.Style {
 						s := core.Style{MaxWidth: core.Pct(100), Width: im.Width, Height: im.Height}
@@ -528,4 +589,16 @@ func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
 			},
 		}
 	})
+}
+
+// localAssetMissing reports a local picture file that is not there, so the
+// placeholder shows at once instead of after a failed load.
+func localAssetMissing(src string) bool {
+	if src == "" || !filepath.IsAbs(src) {
+		return false
+	}
+	if _, err := os.Stat(src); err != nil {
+		return true
+	}
+	return false
 }

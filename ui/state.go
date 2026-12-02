@@ -105,6 +105,14 @@ type AppState struct {
 	translateSeq       int64
 	translatePrevTop   int
 
+	// Reading extras: the image lightbox and the page's link history.
+	ImageViewer *core.Signal[imageViewer]
+	imageSizes  sync.Map // resolved absolute image source -> natural size
+	viewerDrag  bool
+	viewerLast  core.Point
+	navHistory  []navPoint
+	navRestore  *navPoint
+
 	// Modal dialogs & notifications.
 	PromptKind    *core.Signal[PromptKind]
 	PromptTarget  string // parent dir (create) or existing path (rename)
@@ -201,6 +209,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		TranslateTotal:     core.NewSignal(cx, 0),
 		TranslateBusy:      core.NewSignal(cx, false),
 		TranslateFailures:  core.NewSignalFunc(cx, map[int]string{}, func(a, b map[int]string) bool { return false }),
+		ImageViewer:        core.NewSignalFunc(cx, imageViewer{}, func(a, b imageViewer) bool { return a == b }),
 		PromptKind:         core.NewSignal(cx, PromptNone),
 		PromptValue:        core.NewSignal(cx, ""),
 		PromptError:        core.NewSignal(cx, ""),
@@ -707,8 +716,10 @@ func (st *AppState) OpenDocument(path string) {
 
 func (st *AppState) openDocumentImmediate(path string) {
 	st.discardTranslation()
+	st.CloseImage()
 	doc, err := document.Open(path)
 	if err != nil {
+		st.navRestore = nil
 		st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
 		return
 	}
@@ -722,6 +733,10 @@ func (st *AppState) openDocumentImmediate(path string) {
 	pos, hasPos := sess.GetDocPosition(path)
 	if !hasPos {
 		pos = session.DocPosition{}
+	}
+	if r := st.navRestore; r != nil && strings.EqualFold(filepath.Clean(r.Path), filepath.Clean(path)) {
+		pos = session.DocPosition{TopBlock: r.TopBlock, CursorLine: r.CursorLine}
+		st.navRestore = nil
 	}
 	if pos.TopBlock < 0 || pos.TopBlock >= len(idx.Blocks) {
 		pos.TopBlock = 0
@@ -1045,7 +1060,7 @@ func (st *AppState) PickFileDialog() {
 			return
 		}
 		if len(files) > 0 && files[0].Path != "" {
-			st.OpenDocument(files[0].Path)
+			st.OpenDocumentFromUser(files[0].Path)
 		}
 	})
 }
@@ -1128,7 +1143,7 @@ func (st *AppState) SubmitPrompt() {
 		}
 		st.PromptKind.Set(PromptNone)
 		st.RefreshWorkspaceSync()
-		st.OpenDocument(created)
+		st.OpenDocumentFromUser(created)
 
 	case PromptNewFolder:
 		created, err := workspace.CreateFolder(st.PromptTarget, name)
@@ -1408,10 +1423,107 @@ func (st *AppState) SetViewMode(mode session.ViewMode) {
 	})
 }
 
-// NavigateUp moves one level up in the breadcrumb trail (Alt+Left).
+// navPoint is a place a link left behind, so Alt+Left can return to it.
+type navPoint struct {
+	Path       string
+	TopBlock   int
+	CursorLine int
+}
+
+const navHistoryLimit = 50
+
+// pushNavPoint records where the reading was before a link is followed.
+func (st *AppState) pushNavPoint() {
+	if st.Page.GetUntracked() != PageDocument {
+		return
+	}
+	doc := st.Doc.GetUntracked()
+	if doc == nil {
+		return
+	}
+	st.navHistory = append(st.navHistory, navPoint{
+		Path:       doc.Path,
+		TopBlock:   st.TopBlock.GetUntracked(),
+		CursorLine: st.CursorLine.GetUntracked(),
+	})
+	if n := len(st.navHistory); n > navHistoryLimit {
+		st.navHistory = st.navHistory[n-navHistoryLimit:]
+	}
+}
+
+// popNavPoint restores the last place a link left, reporting whether it did.
+func (st *AppState) popNavPoint() bool {
+	n := len(st.navHistory)
+	if n == 0 {
+		return false
+	}
+	p := st.navHistory[n-1]
+	st.navHistory = st.navHistory[:n-1]
+	st.restoreNavPoint(p)
+	return true
+}
+
+// ClearNavHistory forgets link history for a document the user opened on
+// purpose, so Alt+Left goes up a folder instead of to an old page.
+func (st *AppState) ClearNavHistory() {
+	st.navHistory = nil
+	st.navRestore = nil
+}
+
+// OpenDocumentFromUser opens a document picked in the sidebar, library or
+// dialog, which starts a fresh reading trail.
+func (st *AppState) OpenDocumentFromUser(path string) {
+	st.ClearNavHistory()
+	st.OpenDocument(path)
+}
+
+func (st *AppState) restoreNavPoint(p navPoint) {
+	doc := st.Doc.GetUntracked()
+	if st.Page.GetUntracked() == PageDocument && doc != nil &&
+		strings.EqualFold(filepath.Clean(doc.Path), filepath.Clean(p.Path)) {
+		st.jumpToBlock(p.TopBlock, p.CursorLine)
+		return
+	}
+	st.navRestore = &p
+	st.OpenDocument(p.Path)
+}
+
+// jumpToBlock scrolls the preview and the editor to a remembered block.
+func (st *AppState) jumpToBlock(block, line int) {
+	if n := len(st.DocIndex.GetUntracked().Blocks); block >= n {
+		block = n - 1
+	}
+	if block < 0 {
+		block = 0
+	}
+	if line < 0 {
+		line = 0
+	}
+	st.scrollLeader = "outline"
+	st.scrollLockUntil = st.CX.Now().Add(260 * time.Millisecond)
+	st.CX.Batch(func() {
+		st.TopBlock.Set(block)
+		st.CursorLine.Set(line)
+		st.CursorCol.Set(0)
+	})
+	mode := st.effectiveViewMode()
+	if mode == session.ViewRead || mode == session.ViewSplit {
+		st.PreviewListRef.ScrollToIndexAt(block, 0, 0, true)
+	}
+	if mode == session.ViewEdit || mode == session.ViewSplit {
+		st.EditorRef.GoToLine(line)
+		st.EditorRef.RevealPosition(beditor.Position{Line: line}, false)
+	}
+}
+
+// NavigateUp moves one level up in the breadcrumb trail (Alt+Left), or back
+// to the place the last followed link left when there is one.
 func (st *AppState) NavigateUp() {
 	if st.Page.GetUntracked() == PageSettings {
 		st.CloseSettings()
+		return
+	}
+	if st.Page.GetUntracked() == PageDocument && st.popNavPoint() {
 		return
 	}
 	ws := st.Workspace.GetUntracked()
@@ -1550,24 +1662,28 @@ func (st *AppState) HandleLink(raw string) {
 		return
 	}
 	if strings.HasPrefix(raw, "#fn-") {
-		if n, err := strconv.Atoi(raw[len("#fn-"):]); err == nil {
+		if n, err := strconv.Atoi(raw[len("#fn-"):]); err == nil && n > 0 && n <= len(st.DocIndex.GetUntracked().Footnotes) {
+			st.pushNavPoint()
 			st.JumpToFootnote(n)
 			return
 		}
 	}
 	if strings.HasPrefix(raw, "#fnref-") {
-		if n, err := strconv.Atoi(raw[len("#fnref-"):]); err == nil {
+		if n, err := strconv.Atoi(raw[len("#fnref-"):]); err == nil && n > 0 && n <= len(st.DocIndex.GetUntracked().Footnotes) {
+			st.pushNavPoint()
 			st.JumpToFootnoteRef(n)
 			return
 		}
 	}
 	if strings.HasPrefix(raw, "#") {
+		st.pushNavPoint()
 		st.JumpToAnchor(raw[1:])
 		return
 	}
 	if isMarkdownPath(raw) && !isExternalLink(raw) {
 		path := st.resolveDocLink(raw)
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			st.pushNavPoint()
 			st.OpenDocument(path)
 			return
 		}

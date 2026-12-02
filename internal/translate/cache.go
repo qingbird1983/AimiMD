@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,13 @@ import (
 // cachePrefix names every translation cache entry, which makes Clear a
 // prefix sweep and keeps the keys apart from settings and session data.
 const cachePrefix = "aimimd.tr.v1."
+
+// cacheLimit is how many entries the cache keeps, and cacheKeep what a
+// sweep leaves, so the next writes do not sweep again.
+const (
+	cacheLimit = 5000
+	cacheKeep  = 4500
+)
 
 // Store is the part of NSGo's storage a cache needs. core.Storage satisfies it.
 type Store interface {
@@ -90,7 +98,48 @@ func (c Cache) Put(source, text string) error {
 	if err != nil {
 		return err
 	}
-	return c.Store.SetItem(c.Key(source), string(raw))
+	err = c.Store.SetItem(c.Key(source), string(raw))
+	c.Prune(cacheLimit, cacheKeep)
+	return err
+}
+
+// Prune drops the oldest entries above limit until keep remain. Entries that
+// no longer decode count as oldest, so a damaged cache clears itself.
+func (c Cache) Prune(limit, keep int) {
+	if c.Store == nil || limit <= 0 {
+		return
+	}
+	keys := c.Store.Keys()
+	if len(keys) <= limit {
+		return
+	}
+	if keep < 0 {
+		keep = 0
+	}
+	type entry struct {
+		key     string
+		updated int64
+	}
+	entries := make([]entry, 0, len(keys))
+	for _, key := range keys {
+		if !strings.HasPrefix(key, cachePrefix) {
+			continue
+		}
+		var e cacheEntry
+		raw, ok := c.Store.GetItem(key)
+		if !ok || json.Unmarshal([]byte(raw), &e) != nil {
+			entries = append(entries, entry{key: key})
+			continue
+		}
+		entries = append(entries, entry{key: key, updated: e.UpdatedUnix})
+	}
+	if len(entries) <= limit {
+		return
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].updated < entries[j].updated })
+	for i := 0; i < len(entries)-keep; i++ {
+		c.Store.RemoveItem(entries[i].key)
+	}
 }
 
 // Clear removes every translation entry and reports how many were dropped.

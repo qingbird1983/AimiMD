@@ -248,7 +248,7 @@ func SidebarTree(cx *core.Scope, st *AppState) core.Node {
 					if cur.Entry.IsDir {
 						st.ToggleDir(cur.Entry.Path)
 					} else {
-						st.OpenDocument(cur.Entry.Path)
+						st.OpenDocumentFromUser(cur.Entry.Path)
 					}
 				},
 				StyleFunc: func() core.Style {
@@ -431,7 +431,7 @@ func SidebarTree(cx *core.Scope, st *AppState) core.Node {
 				if cur.Entry.IsDir {
 					st.OpenFolderInWorkspace(cur.Entry.Path)
 				} else {
-					st.OpenDocument(cur.Entry.Path)
+					st.OpenDocumentFromUser(cur.Entry.Path)
 				}
 			},
 			StyleFunc: func() core.Style {

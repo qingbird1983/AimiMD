@@ -45,6 +45,7 @@ AimiMD is a fast, distraction-free desktop Markdown reader and editor built with
   - Opens unrecognized encodings in read-only mode to avoid accidental corruption.
   - Debounced auto-save (~1s idle) with external file-change detection and conflict protection (Overwrite, Discard & Reload, or Save Copy).
 - **Document Translation**: Translate a whole foreign-language document into Simplified Chinese with a key-free endpoint by default — Google, Microsoft, Yandex or Kingsoft, switchable in Settings — or switch to any OpenAI-compatible LLM (DeepSeek preconfigured) when you need higher quality. Blocks finish one at a time; code and math stay untouched, and results are cached by source text and engine so reopening a document sends nothing. If the free engine fails and an LLM key is configured, the run falls back to the LLM automatically. The translated view is read-only and never writes to the file, and the outline follows the translated headings.
+- **Reading Comforts**: Click any picture for a lightbox with wheel zoom, drag to pan and a double click that fits it; copy a code block in one click; inline math renders inside paragraphs; and after following a link, `Alt+Left` returns to the reading place you left, or up a folder when there is none.
 - **Bilingual Interface**: Live switching between **English** and **简体中文**.
 
 ## Download & Install (Windows x64)
@@ -53,8 +54,8 @@ AimiMD is a fast, distraction-free desktop Markdown reader and editor built with
 
 Download from the [Releases](https://github.com/qingbird1983/AimiMD/releases) page:
 
-- **Installer**: `aimimd-0.2.0-windows-x64-setup.exe` (recommended)
-- **Portable Archive**: `aimimd-0.2.0-windows-x64-portable.zip` (unzip and run `AimiMD.exe`)
+- **Installer**: `aimimd-0.4.0-windows-x64-setup.exe` (recommended)
+- **Portable Archive**: `aimimd-0.4.0-windows-x64-portable.zip` (unzip and run `AimiMD.exe`)
 
 ### Option 2: PowerShell One-Liner
 
@@ -75,7 +76,7 @@ irm https://github.com/qingbird1983/AimiMD/releases/latest/download/install.ps1 
 | `Ctrl+Shift+S` | Save as… |
 | `Ctrl+\` | Cycle view mode (Read / Split / Edit) |
 | `Ctrl+T` | Translate the document / back to source |
-| `Alt+Left` | Back to parent folder |
+| `Alt+Left` | Back to the last reading place after a link, or to the parent folder |
 | `Ctrl+F` | Find |
 | `Ctrl+H` | Find and replace |
 | `F3` / `Shift+F3` | Next / previous search match |

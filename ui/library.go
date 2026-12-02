@@ -408,7 +408,7 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 								if e.IsDir {
 									st.OpenFolderInWorkspace(e.Path)
 								} else {
-									st.OpenDocument(e.Path)
+									st.OpenDocumentFromUser(e.Path)
 								}
 							},
 							StyleFunc: func() core.Style {

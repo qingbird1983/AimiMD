@@ -5,6 +5,23 @@ All notable changes to AimiMD will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-03
+
+### Added
+- **Picture lightbox**: click any picture in the reading page to open it over the document. The wheel zooms around the pointer between 25% and 400%, a touchpad pans, dragging moves a zoomed picture within its edges, and a double click switches between fitting the window and the picture's own size. Escape or a click outside closes it; a quiet caption shows the alt text and the zoom.
+- **Picture placeholder**: a picture that is missing or fails to load shows a bordered card with its name and document-relative path instead of blank space.
+- **Code block copy**: every fenced code block in Read, Split and translated views has a copy button that reports itself done for a moment; the editor keeps its own copying.
+- **Link history**: heading anchors, footnotes, footnote returns and `.md` links now remember where you were. `Alt+Left` returns to that reading place before it goes up a folder; opening a document from the sidebar, library or dialog starts a fresh trail.
+- **Inline math**: `$...$` formulas now typeset inside paragraphs, alongside the display blocks that already rendered. If NSGo ever regresses its canvas commits, the plan's fallback is the readable TeX style.
+- **Translation cache cap**: the cache keeps 5000 entries and drops the oldest 500 by last use, so long-term use no longer grows without bound. Clearing it from Settings still works.
+
+### Changed
+- README download names follow the current release.
+
+### Known limitations
+- Lightbox panning is bounded to the picture's edges, so a zoomed picture cannot be parked away from the centre with empty space around it.
+- The lightbox shows one picture at a time: no gallery, rotation or saving.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

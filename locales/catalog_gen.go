@@ -307,6 +307,7 @@ const (
 	textTranslateClearCacheDesc
 	textTranslateCacheCleared
 	textTranslateEnableHint
+	textCopyCode
 	numTexts
 )
 
@@ -530,6 +531,7 @@ var keyOfText = [numTexts]string{
 	"translateClearCacheDesc",
 	"translateCacheCleared",
 	"translateEnableHint",
+	"copyCode",
 }
 
 // textsZhHans are the messages without arguments in zh-Hans.
@@ -541,7 +543,7 @@ var textsZhHans = i18n.NewTexts(""+
 	"新建文件夹"+
 	"查找"+
 	"更多操作"+
-	"返回上一级"+
+	"返回"+
 	"最小化"+
 	"最大化"+
 	"还原"+
@@ -750,7 +752,8 @@ var textsZhHans = i18n.NewTexts(""+
 	"清除翻译缓存"+
 	"删除所有已缓存的译文，下次翻译会重新请求"+
 	"翻译缓存已清除"+
-	"译文只读，不会写回文件",
+	"译文只读，不会写回文件"+
+	"复制代码",
 	[]uint16{
 		6,
 		46,
@@ -759,7 +762,7 @@ var textsZhHans = i18n.NewTexts(""+
 		15,
 		6,
 		12,
-		15,
+		6,
 		9,
 		9,
 		6,
@@ -969,6 +972,7 @@ var textsZhHans = i18n.NewTexts(""+
 		60,
 		21,
 		33,
+		12,
 	})
 
 // textsEn are the messages without arguments in en.
@@ -980,7 +984,7 @@ var textsEn = i18n.NewTexts(""+
 	"New folder"+
 	"Find"+
 	"More actions"+
-	"Back to parent"+
+	"Back"+
 	"Minimize"+
 	"Maximize"+
 	"Restore"+
@@ -1189,7 +1193,8 @@ var textsEn = i18n.NewTexts(""+
 	"Clear translation cache"+
 	"Delete every cached translation; the next read requests them again"+
 	"Translation cache cleared"+
-	"The translated view is read-only and never writes to the file",
+	"The translated view is read-only and never writes to the file"+
+	"Copy code",
 	[]uint16{
 		6,
 		40,
@@ -1198,7 +1203,7 @@ var textsEn = i18n.NewTexts(""+
 		10,
 		4,
 		12,
-		14,
+		4,
 		8,
 		8,
 		7,
@@ -1408,6 +1413,7 @@ var textsEn = i18n.NewTexts(""+
 		66,
 		25,
 		61,
+		9,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1574,7 +1580,7 @@ func MoreActions(cx *core.Scope) string { return For(cx).MoreActions() }
 // MoreActions is the package's MoreActions in the language of msgs.
 func (msgs Messages) MoreActions() string { return msgs.text(textMoreActions) }
 
-// BackToParent says "返回上一级"
+// BackToParent says "返回"
 // in the language the app shows under cx.
 func BackToParent(cx *core.Scope) string { return For(cx).BackToParent() }
 
@@ -3449,3 +3455,10 @@ func TranslateEnableHint(cx *core.Scope) string { return For(cx).TranslateEnable
 
 // TranslateEnableHint is the package's TranslateEnableHint in the language of msgs.
 func (msgs Messages) TranslateEnableHint() string { return msgs.text(textTranslateEnableHint) }
+
+// CopyCode says "复制代码"
+// in the language the app shows under cx.
+func CopyCode(cx *core.Scope) string { return For(cx).CopyCode() }
+
+// CopyCode is the package's CopyCode in the language of msgs.
+func (msgs Messages) CopyCode() string { return msgs.text(textCopyCode) }

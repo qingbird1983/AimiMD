@@ -260,7 +260,7 @@ func bindDesktopLifecycle(cx *core.Scope, st *appui.AppState) {
 				st.OpenWorkspace(p)
 				return
 			}
-			st.OpenDocument(p)
+			st.OpenDocumentFromUser(p)
 			return
 		}
 	})

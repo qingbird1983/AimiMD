@@ -84,6 +84,53 @@ func TestCacheIgnoresCorruptEntry(t *testing.T) {
 	}
 }
 
+func TestPruneKeepsNewestAndSparesOtherKeys(t *testing.T) {
+	store := newMemStore()
+	c := Cache{Store: store, Model: DefaultModel}
+	for i := 0; i < 6; i++ {
+		store.items[c.Key("block-"+string(rune('a'+i)))] = `{"text":"x","updatedUnix":` +
+			string(rune('0'+i)) + `}`
+	}
+	store.items["aimimd.settings.v1"] = "{}"
+
+	c.Prune(4, 2)
+
+	left := 0
+	for key := range store.items {
+		if strings.HasPrefix(key, cachePrefix) {
+			left++
+		}
+	}
+	if left != 2 {
+		t.Fatalf("Prune left %d entries, want 2", left)
+	}
+	if _, ok := store.items["aimimd.settings.v1"]; !ok {
+		t.Fatal("Prune removed settings")
+	}
+	for _, source := range []string{"block-a", "block-b", "block-c", "block-d"} {
+		if _, ok := store.items[c.Key(source)]; ok {
+			t.Fatalf("Prune kept the old %s", source)
+		}
+	}
+	for _, source := range []string{"block-e", "block-f"} {
+		if _, ok := store.items[c.Key(source)]; !ok {
+			t.Fatalf("Prune dropped the newer %s", source)
+		}
+	}
+}
+
+func TestPruneLeavesACacheUnderTheLimitAlone(t *testing.T) {
+	store := newMemStore()
+	c := Cache{Store: store, Model: DefaultModel}
+	for i := 0; i < 3; i++ {
+		_ = c.Put("one-"+string(rune('a'+i)), "一")
+	}
+	c.Prune(4, 2)
+	if len(store.items) != 3 {
+		t.Fatalf("Prune dropped entries under the limit: %d left", len(store.items))
+	}
+}
+
 func TestCacheClearOnlyDropsTranslations(t *testing.T) {
 	store := newMemStore()
 	c := Cache{Store: store, Model: DefaultModel}
