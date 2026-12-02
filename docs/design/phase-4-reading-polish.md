@@ -1,6 +1,6 @@
 # 方案：AimiMD 第四轮（阅读体验补完）
 
-- 状态：已实施，待所有者真机验收与发布（2026-12-03）
+- 状态：已实施并发布 0.4.0，待所有者真机验收（2026-12-03）
 - 日期：2026-12-03
 - 何时读：接手 0.4.0，或查"图片灯箱怎么做、Alt+Left 为什么先回历史、内联公式为什么又试了一次"时
 
@@ -261,5 +261,6 @@ func (c Cache) Prune(limit, keep int)
 - `go tool nsgo test -target windows ./...`：17 通过，2 失败，均与本轮改动无关：
   - `TestTwoPaneShellSidebarToggleAndSettingsLayout` 在 `app.Key("mod+\\")` 处报 unknown key；
   - `TestWindowsRoundedCornersTopDragAndEdgeToEdgeClient` 的 `WM_NCHITTEST` 返回 1 而非 2。
-- 新测试 `TestReadingExtrasImageViewerAndHistory`：灯箱打开、100% 适应比例、Esc 关闭、标题跳转后 `Alt+Left` 回到原块、缺失图片占位。
-- 待所有者真机验收：滚轮/触控板手感、公式滚动、安装包与 0.4.0 发布。
+- 新测试 `TestReadingExtrasImageViewerAndHistory`：灯箱打开、100% 适应比例、Esc 关闭、公式往返滚动、标题跳转后 `Alt+Left` 回到原块、缺失图片占位。
+- 2026-12-03 发布 v0.4.0：签名 appcast 已生成，安装包、便携版、appcast 与安装脚本已上传 GitHub Release。
+- 待所有者真机验收：滚轮/触控板手感与公式长时间滚动。
