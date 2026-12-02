@@ -108,6 +108,10 @@ go tool nsgo test -target windows ./...
 
 # 构建 Windows x64 可执行文件与安装包（输出到 dist/）
 go tool nsgo build -target windows_x64
+
+# 发布版还需要更新签名私钥，否则不会生成 appcast：
+# NSGO_UPDATES_KEY=... go tool nsgo build -target windows_x64 -release-notes docs/release-notes-<version>.md
+# 把安装包、便携包与 appcast-<target>.xml 一并上传到 GitHub Release。
 ```
 
 ## 目录结构

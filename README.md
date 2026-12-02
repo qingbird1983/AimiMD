@@ -108,6 +108,10 @@ go tool nsgo test -target windows ./...
 
 # Build Windows x64 executable and installer into dist/
 go tool nsgo build -target windows_x64
+
+# A published release also needs the update signing key, or no appcast is written:
+# NSGO_UPDATES_KEY=... go tool nsgo build -target windows_x64 -release-notes docs/release-notes-<version>.md
+# Upload the setup, portable zip and appcast-<target>.xml to the GitHub release.
 ```
 
 ## Project Layout

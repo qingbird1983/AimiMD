@@ -289,6 +289,7 @@ func (st *AppState) applyTranslation(block int, text string, done bool)
 - 2026-12-03 新增免费引擎：默认 Google `gtx`，另外移植 Microsoft / Yandex / 爱词霸，设置页可切换；无需 Key；免费失败且配置了 LLM 时剩余块自动回退。缓存键加入免费源，避免不同结果混用。
 - 2026-12-03 按反馈移除翻译前的二次确认弹窗；设置页免费模式只显示免费源，LLM 模式才显示接口/模型/Key。
 - 免费引擎真机实测：Windows 系统代理下四个源均可用；Google 与爱词霸对 Markdown 保留较好，Microsoft / Yandex 会改标点或空格。
+- 2026-12-03 增加应用内更新：关于页「检查更新」调用 `updater.Check`；`nsgo.yaml` 写入 EdDSA 公钥，构建时用 `NSGO_UPDATES_KEY` 签名安装包并生成 `appcast-windows_x64.xml`，随 GitHub Release 发布。私钥保存在仓库外，丢失后已安装版本无法验证后续更新。
 - `internal/session`：翻译配置字段与归一化。
 - `ui`：翻译状态与队列、只读译文视图、逐块回填、大纲同步、失败重试、退出恢复、设置页翻译分组、`Ctrl+T`、菜单与工具栏入口、首次联网提示。
 - `markdown.ExtractFootnotes` 导出，供译文视图重建脚注汇总。
