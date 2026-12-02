@@ -1,0 +1,1482 @@
+package ui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	beditor "github.com/nsgo-dev/nsgo/base/editor"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	nsui "github.com/nsgo-dev/nsgo/ui"
+
+	"aimimd/internal/document"
+	"aimimd/internal/markdown"
+	"aimimd/internal/session"
+	"aimimd/internal/workspace"
+	"aimimd/locales"
+)
+
+// PageKind identifies the active top-level screen inside the main window.
+type PageKind uint8
+
+const (
+	PageWelcome PageKind = iota
+	PageLibrary
+	PageDocument
+	PageSettings
+)
+
+// PromptKind identifies which modal text-input dialog is currently shown.
+type PromptKind uint8
+
+const (
+	PromptNone PromptKind = iota
+	PromptNewFile
+	PromptNewFolder
+	PromptRename
+)
+
+// AppState owns all reactive signals, refs, timers, and file operations for
+// AimiMD's single-window desktop UI.
+type AppState struct {
+	CX *core.Scope
+
+	// Persisted settings & session.
+	Settings *core.Signal[session.Settings]
+	Session  *core.Signal[session.Session]
+
+	// Navigation & workspace.
+	Page          *core.Signal[PageKind]
+	PrevPage      PageKind
+	Workspace     *core.Signal[*workspace.Workspace]
+	CurrentFolder *core.Signal[string]
+	ExpandedDirs  *core.Signal[map[string]bool]
+	TreeVersion   *core.Signal[int]
+
+	// Active document & parsing state.
+	Doc                *core.Signal[*document.Document]
+	DocText            *core.Signal[string]
+	DocDirty           *core.Signal[bool]
+	DocSaving          *core.Signal[bool]
+	DocReadOnly        *core.Signal[bool]
+	DocExternalChanged *core.Signal[bool]
+	DocIndex           *core.Signal[markdown.Index]
+	DocLoadSeq         *core.Signal[int]
+
+	// Cursor & scroll synchronization state.
+	CursorLine *core.Signal[int]
+	CursorCol  *core.Signal[int]
+	TopBlock   *core.Signal[int]
+
+	// Find & replace bar state.
+	FindOpen         *core.Signal[bool]
+	ReplaceOpen      *core.Signal[bool]
+	FindQuery        *core.Signal[string]
+	ReplaceText      *core.Signal[string]
+	FindCase         *core.Signal[bool]
+	FindWholeWord    *core.Signal[bool]
+	FindRegex        *core.Signal[bool]
+	FindInSelection  *core.Signal[bool]
+	EditorSearchHits *core.Signal[beditor.SearchResult]
+	PreviewSearch    *textview.Search
+
+	// Modal dialogs & notifications.
+	PromptKind     *core.Signal[PromptKind]
+	PromptTarget   string // parent dir (create) or existing path (rename)
+	PromptValue    *core.Signal[string]
+	PromptError    *core.Signal[string]
+	DeleteTarget   *core.Signal[string]
+	ConflictOpen   *core.Signal[bool]
+	DocInfoOpen    *core.Signal[bool]
+	ShortcutsOpen  *core.Signal[bool]
+	SettingsTab    *core.Signal[string]
+	SettingsQuery  *core.Signal[string]
+	MenuRevision   *core.Signal[int]
+	Toaster        *nsui.Toaster
+
+	// Imperative UI references.
+	EditorRef      beditor.Ref
+	PreviewListRef core.Ref
+	FindInputRef   core.Ref
+
+		// Internal timers, sync guards, and preview snippet cache.
+		stopAutoSave        func() bool
+		stopParseTimer      func() bool
+		stopSettingsPersist func() bool
+		parseSeq            int64
+	loadingDoc       bool
+	editorFocused    bool
+	lastPolledLine   int
+	scrollLeader     string
+	scrollLockUntil  time.Time
+	pendingAfterSave func()
+	snippetCache     sync.Map
+	SnippetVersion   *core.Signal[int]
+	snippetInFlight  sync.Map
+}
+
+// NewAppState restores persisted preferences and session from cx.Storage(),
+// wires reactive side effects (theme, locale, window material, timers), and
+// returns the shared state controller.
+func NewAppState(cx *core.Scope) *AppState {
+	rawSettings, _ := cx.Storage().GetItem(session.SettingsKey)
+	settings := session.DecodeSettings(rawSettings)
+
+	rawSession, _ := cx.Storage().GetItem(session.SessionKey)
+	sess := session.DecodeSession(rawSession)
+
+	st := &AppState{
+		CX:                 cx,
+		Settings:           core.NewSignal(cx, settings),
+		Session:            core.NewSignalFunc(cx, sess, func(a, b session.Session) bool { return false }),
+		Page:               core.NewSignal(cx, PageWelcome),
+		PrevPage:           PageWelcome,
+		Workspace:          core.NewSignalFunc(cx, (*workspace.Workspace)(nil), func(a, b *workspace.Workspace) bool { return false }),
+		CurrentFolder:      core.NewSignal(cx, ""),
+		ExpandedDirs:       core.NewSignalFunc(cx, map[string]bool{}, func(a, b map[string]bool) bool { return false }),
+		TreeVersion:        core.NewSignal(cx, 0),
+		Doc:                core.NewSignalFunc(cx, (*document.Document)(nil), func(a, b *document.Document) bool { return false }),
+		DocText:            core.NewSignal(cx, ""),
+		DocDirty:           core.NewSignal(cx, false),
+		DocSaving:          core.NewSignal(cx, false),
+		DocReadOnly:        core.NewSignal(cx, false),
+		DocExternalChanged: core.NewSignal(cx, false),
+		DocIndex:           core.NewSignalFunc(cx, markdown.Index{}, func(a, b markdown.Index) bool { return false }),
+		DocLoadSeq:         core.NewSignal(cx, 0),
+		CursorLine:         core.NewSignal(cx, 0),
+		CursorCol:          core.NewSignal(cx, 0),
+		TopBlock:           core.NewSignal(cx, 0),
+		FindOpen:           core.NewSignal(cx, false),
+		ReplaceOpen:        core.NewSignal(cx, false),
+		FindQuery:          core.NewSignal(cx, ""),
+		ReplaceText:        core.NewSignal(cx, ""),
+		FindCase:           core.NewSignal(cx, false),
+		FindWholeWord:      core.NewSignal(cx, false),
+		FindRegex:          core.NewSignal(cx, false),
+		FindInSelection:    core.NewSignal(cx, false),
+		EditorSearchHits:   core.NewSignal(cx, beditor.SearchResult{}),
+		PreviewSearch:      textview.NewSearch(cx),
+		PromptKind:         core.NewSignal(cx, PromptNone),
+		PromptValue:        core.NewSignal(cx, ""),
+		PromptError:        core.NewSignal(cx, ""),
+		DeleteTarget:       core.NewSignal(cx, ""),
+		ConflictOpen:       core.NewSignal(cx, false),
+		DocInfoOpen:        core.NewSignal(cx, false),
+		ShortcutsOpen:      core.NewSignal(cx, false),
+		SettingsTab:        core.NewSignal(cx, "general"),
+		SettingsQuery:      core.NewSignal(cx, ""),
+		MenuRevision:       core.NewSignal(cx, 0),
+		Toaster:            nsui.NewToaster(cx),
+		SnippetVersion:     core.NewSignal(cx, 0),
+		lastPolledLine:     -1,
+	}
+
+	textview.ProvideSearch(cx, st.PreviewSearch)
+
+	// Apply appearance, language, and Windows material reactively.
+	cx.Effect(func() {
+		s := st.Settings.Get()
+		switch s.Theme {
+		case session.ThemeLight:
+			cx.SetAppearance(core.AppearanceLight)
+		case session.ThemeDark:
+			cx.SetAppearance(core.AppearanceDark)
+		default:
+			cx.SetAppearance(core.AppearanceSystem)
+		}
+		if s.Language != "" {
+			cx.SetLocale(s.Language)
+		}
+			if desktop.IsAvailable(cx) {
+				if s.SidebarMaterial {
+					desktop.SetWindowMaterial(cx, desktop.WindowMaterialAcrylic)
+				} else {
+					desktop.SetWindowMaterial(cx, desktop.WindowMaterialNone)
+				}
+			}
+	})
+
+	// Keep PreviewSearch synced with the find bar when preview is visible.
+	cx.Effect(func() {
+		open := st.FindOpen.Get()
+		q := st.FindQuery.Get()
+		caseSens := st.FindCase.Get()
+		wholeWord := st.FindWholeWord.Get()
+		mode := st.Settings.Get().ViewMode
+		inDoc := st.Page.Get() == PageDocument
+		if open && inDoc && (mode == session.ViewRead || mode == session.ViewSplit) {
+			st.PreviewSearch.Open()
+			st.PreviewSearch.SetOptions(textview.FindOptions{
+				CaseSensitive: caseSens,
+				WholeWord:     wholeWord,
+			})
+			st.PreviewSearch.SetQuery(q)
+		} else {
+			st.PreviewSearch.SetQuery("")
+			st.PreviewSearch.Close()
+		}
+	})
+
+	// Update native window title when document / dirty state / workspace changes.
+	cx.Effect(func() {
+		if !desktop.IsAvailable(cx) {
+			return
+		}
+		doc := st.Doc.Get()
+		dirty := st.DocDirty.Get()
+		ws := st.Workspace.Get()
+		page := st.Page.Get()
+		switch {
+		case page == PageDocument && doc != nil:
+			name := workspace.TrimMarkdownExt(filepath.Base(doc.Path))
+			if dirty {
+				desktop.SetTitle(cx, "● "+name+" — AimiMD")
+			} else {
+				desktop.SetTitle(cx, name+" — AimiMD")
+			}
+		case ws != nil:
+			desktop.SetTitle(cx, ws.Name+" — AimiMD")
+		default:
+			desktop.SetTitle(cx, "AimiMD")
+		}
+	})
+
+	// Refresh workspace tree when the window regains focus (plan §5.5).
+	lastLifecycle := core.LifecycleActive
+	cx.Effect(func() {
+		lc := cx.Env().Lifecycle()
+		if lc == core.LifecycleActive && lastLifecycle != core.LifecycleActive {
+			st.RefreshWorkspaceAsync()
+			st.CheckExternalChangeNow()
+		}
+		lastLifecycle = lc
+	})
+
+	// Poll open document every 2 seconds for external modifications (plan §5.5).
+	st.scheduleExternalPoll()
+
+	// Lightweight 60ms scroll poll only when the source editor is focused in split view (plan §5.2).
+	st.scheduleEditorScrollPoll()
+
+	// Restore last workspace & document if still present on disk.
+	st.restoreSession(sess)
+
+	return st
+}
+
+// UpdateSettings applies fn to settings and persists them to cx.Storage().
+func (st *AppState) UpdateSettings(fn func(*session.Settings)) {
+	s := st.Settings.GetUntracked()
+	fn(&s)
+	s.Normalize()
+	st.Settings.Set(s)
+	if st.stopSettingsPersist != nil {
+		st.stopSettingsPersist()
+		st.stopSettingsPersist = nil
+	}
+	if raw, err := session.EncodeSettings(s); err == nil {
+		_ = st.CX.Storage().SetItem(session.SettingsKey, raw)
+	}
+	st.bumpMenu()
+}
+
+// UpdateSettingsLive applies fn immediately to the reactive Settings signal
+// for high-frequency controls (such as frosted-glass sliders) without rebuilding
+// the native menu bar, and debounces writing to cx.Storage().
+func (st *AppState) UpdateSettingsLive(fn func(*session.Settings)) {
+	prev := st.Settings.GetUntracked()
+	next := prev
+	fn(&next)
+	next.Normalize()
+	if next == prev {
+		return
+	}
+	st.Settings.Set(next)
+	if st.stopSettingsPersist != nil {
+		st.stopSettingsPersist()
+	}
+	st.stopSettingsPersist = st.CX.AfterFunc(150*time.Millisecond, func() {
+		st.stopSettingsPersist = nil
+		cur := st.Settings.GetUntracked()
+		if raw, err := session.EncodeSettings(cur); err == nil {
+			_ = st.CX.Storage().SetItem(session.SettingsKey, raw)
+		}
+	})
+}
+
+// PersistSession writes current session state (workspace, document, cursor, scroll) to storage.
+func (st *AppState) PersistSession() {
+	if st.stopSettingsPersist != nil {
+		st.stopSettingsPersist()
+		st.stopSettingsPersist = nil
+		cur := st.Settings.GetUntracked()
+		if raw, err := session.EncodeSettings(cur); err == nil {
+			_ = st.CX.Storage().SetItem(session.SettingsKey, raw)
+		}
+	}
+	sess := st.Session.GetUntracked()
+	if ws := st.Workspace.GetUntracked(); ws != nil {
+		sess.LastWorkspace = ws.Root
+	}
+	sess.LastFolder = st.CurrentFolder.GetUntracked()
+	if doc := st.Doc.GetUntracked(); doc != nil && doc.Path != "" {
+		sess.LastDocument = doc.Path
+		sess.SetDocPosition(doc.Path, session.DocPosition{
+			CursorLine:  st.CursorLine.GetUntracked(),
+			CursorCol:   st.CursorCol.GetUntracked(),
+			TopBlock:    st.TopBlock.GetUntracked(),
+			UpdatedUnix: st.CX.Now().Unix(),
+		})
+	}
+	sess.InDocument = st.Page.GetUntracked() == PageDocument && st.Doc.GetUntracked() != nil
+	st.Session.Set(sess)
+	if raw, err := session.EncodeSession(sess); err == nil {
+		_ = st.CX.Storage().SetItem(session.SessionKey, raw)
+	}
+}
+
+func (st *AppState) restoreSession(sess session.Session) {
+	if sess.LastWorkspace != "" {
+		if ws, err := workspace.Scan(sess.LastWorkspace); err == nil {
+			st.Workspace.Set(ws)
+			folder := sess.LastFolder
+			if folder == "" || ws.Find(folder) == nil {
+				folder = ws.Root
+			}
+			st.CurrentFolder.Set(folder)
+			st.expandAncestors(ws.Root, folder)
+			st.Page.Set(PageLibrary)
+		}
+	}
+	if sess.InDocument && sess.LastDocument != "" {
+		if _, err := os.Stat(sess.LastDocument); err == nil {
+			st.openDocumentImmediate(sess.LastDocument)
+		}
+	}
+}
+
+// OpenWorkspace scans root as the active library and navigates to its library view.
+func (st *AppState) OpenWorkspace(root string) {
+	st.BeforeLeaveDoc(func() {
+		ws, err := workspace.Scan(root)
+		if err != nil {
+			st.ShowError(locales.For(st.CX).ErrOpenWorkspace(err.Error()))
+			return
+		}
+		st.CX.Batch(func() {
+			st.Workspace.Set(ws)
+			st.CurrentFolder.Set(ws.Root)
+			st.ExpandedDirs.Set(map[string]bool{})
+			st.Doc.Set(nil)
+			st.DocText.Set("")
+			st.DocDirty.Set(false)
+			st.DocReadOnly.Set(false)
+			st.DocExternalChanged.Set(false)
+			st.DocIndex.Set(markdown.Index{})
+			st.FindOpen.Set(false)
+			st.Page.Set(PageLibrary)
+			st.TreeVersion.Update(func(n int) int { return n + 1 })
+		})
+		sess := st.Session.GetUntracked()
+		sess.PushRecentWorkspace(ws.Root)
+		sess.LastFolder = ws.Root
+		sess.LastDocument = ""
+		sess.InDocument = false
+		st.Session.Set(sess)
+		st.PersistSession()
+		st.bumpMenu()
+	})
+}
+
+// OpenFolderInWorkspace switches the library grid to dir inside the current workspace.
+func (st *AppState) OpenFolderInWorkspace(dir string) {
+	st.BeforeLeaveDoc(func() {
+		ws := st.Workspace.GetUntracked()
+		if ws == nil {
+			return
+		}
+		st.expandAncestors(ws.Root, dir)
+		st.CX.Batch(func() {
+			st.CurrentFolder.Set(filepath.Clean(dir))
+			st.FindOpen.Set(false)
+			st.Page.Set(PageLibrary)
+		})
+		st.PersistSession()
+		st.bumpMenu()
+	})
+}
+
+// OpenDocument saves any pending edits in the current document, then loads path.
+func (st *AppState) OpenDocument(path string) {
+	if path == "" {
+		return
+	}
+	clean := filepath.Clean(path)
+	if cur := st.Doc.GetUntracked(); cur != nil && strings.EqualFold(filepath.Clean(cur.Path), clean) && st.Page.GetUntracked() == PageDocument {
+		return
+	}
+	st.BeforeLeaveDoc(func() {
+		st.openDocumentImmediate(clean)
+	})
+}
+
+func (st *AppState) openDocumentImmediate(path string) {
+	doc, err := document.Open(path)
+	if err != nil {
+		st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
+		return
+	}
+	idx := markdown.Parse(doc.Text)
+	st.cancelTimers()
+
+	sess := st.Session.GetUntracked()
+	pos, hasPos := sess.GetDocPosition(path)
+	if !hasPos {
+		pos = session.DocPosition{}
+	}
+	if pos.TopBlock < 0 || pos.TopBlock >= len(idx.Blocks) {
+		pos.TopBlock = 0
+	}
+
+	st.loadingDoc = true
+	st.CX.Batch(func() {
+		st.Doc.Set(doc)
+		st.DocText.Set(doc.Text)
+		st.DocDirty.Set(false)
+		st.DocSaving.Set(false)
+		st.DocReadOnly.Set(doc.ReadOnly)
+		st.DocExternalChanged.Set(false)
+		st.DocIndex.Set(idx)
+		st.CursorLine.Set(pos.CursorLine)
+		st.CursorCol.Set(pos.CursorCol)
+		st.TopBlock.Set(pos.TopBlock)
+		st.DocLoadSeq.Update(func(n int) int { return n + 1 })
+		st.Page.Set(PageDocument)
+		if ws := st.Workspace.GetUntracked(); ws != nil {
+			parent := filepath.Dir(path)
+			if strings.HasPrefix(strings.ToLower(parent), strings.ToLower(ws.Root)) {
+				st.CurrentFolder.Set(parent)
+				st.expandAncestors(ws.Root, parent)
+			}
+		}
+	})
+
+	// Load into mounted editor without polluting undo history (NSGo v0.4.0).
+	st.EditorRef.SetValueOutsideHistory(doc.Text)
+	st.EditorRef.ClearHistory()
+	st.loadingDoc = false
+
+	// Restore scroll & caret positions on the next tick once the view lays out.
+	if pos.TopBlock > 0 || pos.CursorLine > 0 {
+		st.CX.AfterFunc(20*time.Millisecond, func() {
+			if pos.TopBlock > 0 {
+				st.PreviewListRef.ScrollToIndexAt(pos.TopBlock, 0, 0, false)
+			}
+			if pos.CursorLine > 0 {
+				st.EditorRef.RevealPosition(beditor.Position{Line: pos.CursorLine, Column: pos.CursorCol}, false)
+			}
+		})
+	}
+
+	if desktop.IsAvailable(st.CX) {
+		desktop.AddRecentFile(st.CX, path)
+	}
+	st.PersistSession()
+	st.bumpMenu()
+}
+
+// OnEditorChange handles user text edits from the Markdown code editor.
+func (st *AppState) OnEditorChange(next string) {
+	if st.loadingDoc {
+		return
+	}
+	doc := st.Doc.GetUntracked()
+	if doc == nil {
+		return
+	}
+	if doc.Text == next {
+		return
+	}
+	doc.Text = next
+	doc.Dirty = true
+	st.CX.Batch(func() {
+		st.DocText.Set(next)
+		st.DocDirty.Set(true)
+	})
+	st.bumpMenu()
+	st.scheduleParse(next)
+	st.scheduleAutoSave()
+}
+
+func (st *AppState) scheduleParse(src string) {
+	if st.stopParseTimer != nil {
+		st.stopParseTimer()
+	}
+	st.parseSeq++
+	seq := st.parseSeq
+	st.stopParseTimer = st.CX.AfterFunc(120*time.Millisecond, func() {
+		go func() {
+			idx := markdown.Parse(src)
+			st.CX.Post(func() {
+				if st.parseSeq != seq {
+					return
+				}
+				st.DocIndex.Set(idx)
+			})
+		}()
+	})
+}
+
+func (st *AppState) scheduleAutoSave() {
+	if st.stopAutoSave != nil {
+		st.stopAutoSave()
+		st.stopAutoSave = nil
+	}
+	s := st.Settings.GetUntracked()
+	if !s.AutoSave {
+		return
+	}
+	doc := st.Doc.GetUntracked()
+	if doc == nil || doc.ReadOnly || doc.Path == "" {
+		return
+	}
+	delay := time.Duration(s.AutoSaveDelayMs) * time.Millisecond
+	st.stopAutoSave = st.CX.AfterFunc(delay, func() {
+		st.SaveCurrent(false)
+	})
+}
+
+// SaveCurrent writes the active document to disk. Returns true if saved or clean,
+// false if blocked by a conflict, read-only encoding, or write error.
+func (st *AppState) SaveCurrent(force bool) bool {
+	if st.stopAutoSave != nil {
+		st.stopAutoSave()
+		st.stopAutoSave = nil
+	}
+	doc := st.Doc.GetUntracked()
+	if doc == nil {
+		return true
+	}
+	if !doc.Dirty && !force {
+		return true
+	}
+	if doc.ReadOnly && doc.Encoding == document.EncodingUnsupported {
+		st.SaveAsDialog()
+		return false
+	}
+	if doc.Path == "" {
+		st.SaveAsDialog()
+		return false
+	}
+	st.DocSaving.Set(true)
+	err := document.Save(doc, force)
+	st.DocSaving.Set(false)
+	if err != nil {
+		if errors.Is(err, document.ErrExternalConflict) {
+			st.DocExternalChanged.Set(true)
+			st.ConflictOpen.Set(true)
+			return false
+		}
+		st.ShowError(locales.For(st.CX).ErrSaveFile(err.Error()))
+		return false
+	}
+	st.CX.Batch(func() {
+		st.DocDirty.Set(false)
+		st.DocExternalChanged.Set(false)
+		st.ConflictOpen.Set(false)
+	})
+	st.invalidateSnippet(doc.Path)
+	st.PersistSession()
+	st.bumpMenu()
+	if fn := st.pendingAfterSave; fn != nil {
+		st.pendingAfterSave = nil
+		fn()
+	}
+	return true
+}
+
+// SaveAsDialog opens the native save dialog and writes the active document as UTF-8.
+func (st *AppState) SaveAsDialog() {
+	doc := st.Doc.GetUntracked()
+	if doc == nil {
+		return
+	}
+	enc := doc.Encoding
+	if enc == document.EncodingUnsupported || enc == "" {
+		enc = document.EncodingUTF8
+	}
+	data, err := document.Encode(doc.Text, enc, doc.LineEnding)
+	if err != nil {
+		st.ShowError(locales.For(st.CX).ErrSaveFile(err.Error()))
+		return
+	}
+	startDir := ""
+	suggested := "untitled.md"
+	if doc.Path != "" {
+		startDir = filepath.Dir(doc.Path)
+		suggested = filepath.Base(doc.Path)
+	} else if ws := st.Workspace.GetUntracked(); ws != nil {
+		startDir = ws.Root
+	}
+	st.CX.SaveFile(core.SaveOptions{
+		Name:  suggested,
+		MIME:  "text/markdown",
+		Start: startDir,
+		Data:  data,
+	}, func(saved bool, chosenPath string, err error) {
+		if err != nil {
+			st.ShowError(locales.For(st.CX).ErrSaveFile(err.Error()))
+			return
+		}
+		if !saved || chosenPath == "" {
+			return
+		}
+		if err := document.SaveAs(doc, chosenPath); err != nil {
+			st.ShowError(locales.For(st.CX).ErrSaveFile(err.Error()))
+			return
+		}
+		st.CX.Batch(func() {
+			st.Doc.Set(doc)
+			st.DocDirty.Set(false)
+			st.DocReadOnly.Set(false)
+			st.DocExternalChanged.Set(false)
+			st.ConflictOpen.Set(false)
+		})
+		st.RefreshWorkspaceAsync()
+		st.PersistSession()
+		st.bumpMenu()
+	})
+}
+
+// SaveConflictCopy saves the user's in-memory text to a timestamped sibling file
+// and reloads the original file from disk.
+func (st *AppState) SaveConflictCopy() {
+	doc := st.Doc.GetUntracked()
+	if doc == nil || doc.Path == "" {
+		return
+	}
+	copyPath := document.ConflictCopyPath(doc.Path, st.CX.Now())
+	if err := document.SaveAs(doc, copyPath); err != nil {
+		st.ShowError(locales.For(st.CX).ErrSaveFile(err.Error()))
+		return
+	}
+	st.CX.Batch(func() {
+		st.Doc.Set(doc)
+		st.DocDirty.Set(false)
+		st.DocReadOnly.Set(false)
+		st.DocExternalChanged.Set(false)
+		st.ConflictOpen.Set(false)
+	})
+	st.RefreshWorkspaceAsync()
+	st.PersistSession()
+	st.bumpMenu()
+	if fn := st.pendingAfterSave; fn != nil {
+		st.pendingAfterSave = nil
+		fn()
+	}
+}
+
+// ReloadCurrent discards local unsaved edits and reloads the active document from disk.
+func (st *AppState) ReloadCurrent() {
+	doc := st.Doc.GetUntracked()
+	if doc == nil || doc.Path == "" {
+		return
+	}
+	if err := document.Reload(doc); err != nil {
+		st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
+		return
+	}
+	idx := markdown.Parse(doc.Text)
+	st.loadingDoc = true
+	st.CX.Batch(func() {
+		st.Doc.Set(doc)
+		st.DocText.Set(doc.Text)
+		st.DocDirty.Set(false)
+		st.DocReadOnly.Set(doc.ReadOnly)
+		st.DocExternalChanged.Set(false)
+		st.DocIndex.Set(idx)
+		st.ConflictOpen.Set(false)
+	})
+	st.EditorRef.SetValueOutsideHistory(doc.Text)
+	st.EditorRef.ClearHistory()
+	st.loadingDoc = false
+	st.bumpMenu()
+	if fn := st.pendingAfterSave; fn != nil {
+		st.pendingAfterSave = nil
+		fn()
+	}
+}
+
+// BeforeLeaveDoc persists any unsaved edits before switching documents or pages.
+// If a save conflict occurs, next is deferred until the user resolves the conflict dialog.
+func (st *AppState) BeforeLeaveDoc(next func()) {
+	doc := st.Doc.GetUntracked()
+	if doc == nil || !doc.Dirty || doc.ReadOnly || doc.Path == "" {
+		st.PersistSession()
+		if next != nil {
+			next()
+		}
+		return
+	}
+	st.pendingAfterSave = next
+	if st.SaveCurrent(false) {
+		// SaveCurrent already invoked pendingAfterSave if set.
+		return
+	}
+	// If save failed due to a non-conflict error, drop the pending callback.
+	if !st.ConflictOpen.GetUntracked() {
+		st.pendingAfterSave = nil
+	}
+}
+
+// PickWorkspaceDialog opens the OS folder chooser.
+func (st *AppState) PickWorkspaceDialog() {
+	st.CX.PickDirectories(core.PickDirectoriesOptions{
+		Title: locales.For(st.CX).OpenFolder(),
+	}, func(dirs []core.Directory, err error) {
+		if err != nil {
+			st.ShowError(locales.For(st.CX).ErrOpenWorkspace(err.Error()))
+			return
+		}
+		if len(dirs) > 0 && dirs[0].Path != "" {
+			st.OpenWorkspace(dirs[0].Path)
+		}
+	})
+}
+
+// PickFileDialog opens the OS file chooser for Markdown files.
+func (st *AppState) PickFileDialog() {
+	st.CX.PickFiles(core.PickFilesOptions{
+		Title:     locales.For(st.CX).OpenFile(),
+		Types:     []string{".md", ".markdown", ".mdown", ".mkd"},
+		TypesName: "Markdown",
+	}, func(files []core.File, err error) {
+		if err != nil {
+			st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
+			return
+		}
+		if len(files) > 0 && files[0].Path != "" {
+			st.OpenDocument(files[0].Path)
+		}
+	})
+}
+
+// OpenPromptNewFile opens the dialog to create a Markdown file in dir.
+func (st *AppState) OpenPromptNewFile(dir string) {
+	if dir == "" {
+		dir = st.activeDir()
+	}
+	if dir == "" {
+		st.PickWorkspaceDialog()
+		return
+	}
+	suggested := workspace.NextAvailableFileName(dir, locales.For(st.CX).UntitledBase())
+	st.PromptTarget = dir
+	st.CX.Batch(func() {
+		st.PromptValue.Set(workspace.TrimMarkdownExt(suggested))
+		st.PromptError.Set("")
+		st.PromptKind.Set(PromptNewFile)
+	})
+}
+
+// OpenPromptNewFolder opens the dialog to create a subfolder in dir.
+func (st *AppState) OpenPromptNewFolder(dir string) {
+	if dir == "" {
+		dir = st.activeDir()
+	}
+	if dir == "" {
+		return
+	}
+	st.PromptTarget = dir
+	st.CX.Batch(func() {
+		st.PromptValue.Set("")
+		st.PromptError.Set("")
+		st.PromptKind.Set(PromptNewFolder)
+	})
+}
+
+// OpenPromptRename opens the dialog to rename path.
+func (st *AppState) OpenPromptRename(path string) {
+	if path == "" {
+		return
+	}
+	st.PromptTarget = path
+	st.CX.Batch(func() {
+		st.PromptValue.Set(filepath.Base(path))
+		st.PromptError.Set("")
+		st.PromptKind.Set(PromptRename)
+	})
+}
+
+// SubmitPrompt executes the currently open create/rename prompt.
+func (st *AppState) SubmitPrompt() {
+	kind := st.PromptKind.GetUntracked()
+	name := strings.TrimSpace(st.PromptValue.GetUntracked())
+	tr := locales.For(st.CX)
+
+	formatErr := func(err error) string {
+		switch {
+		case errors.Is(err, workspace.ErrInvalidName):
+			return tr.ErrInvalidName()
+		case errors.Is(err, workspace.ErrAlreadyExists):
+			return tr.ErrAlreadyExists()
+		default:
+			return err.Error()
+		}
+	}
+
+	switch kind {
+	case PromptNewFile:
+		title := workspace.TrimMarkdownExt(name)
+		initial := ""
+		if title != "" {
+			initial = "# " + title + "\n\n"
+		}
+		created, err := workspace.CreateFile(st.PromptTarget, name, initial)
+		if err != nil {
+			st.PromptError.Set(formatErr(err))
+			return
+		}
+		st.PromptKind.Set(PromptNone)
+		st.RefreshWorkspaceSync()
+		st.OpenDocument(created)
+
+	case PromptNewFolder:
+		created, err := workspace.CreateFolder(st.PromptTarget, name)
+		if err != nil {
+			st.PromptError.Set(formatErr(err))
+			return
+		}
+		st.PromptKind.Set(PromptNone)
+		st.RefreshWorkspaceSync()
+		st.OpenFolderInWorkspace(created)
+
+	case PromptRename:
+		oldPath := st.PromptTarget
+		newPath, err := workspace.Rename(oldPath, name)
+		if err != nil {
+			st.PromptError.Set(formatErr(err))
+			return
+		}
+		st.PromptKind.Set(PromptNone)
+		if cur := st.Doc.GetUntracked(); cur != nil && strings.EqualFold(filepath.Clean(cur.Path), filepath.Clean(oldPath)) {
+			cur.Path = newPath
+			st.Doc.Set(cur)
+		}
+		if strings.EqualFold(filepath.Clean(st.CurrentFolder.GetUntracked()), filepath.Clean(oldPath)) {
+			st.CurrentFolder.Set(newPath)
+		}
+		st.RefreshWorkspaceSync()
+		st.PersistSession()
+	}
+}
+
+// ConfirmDeleteTarget moves DeleteTarget into the system Recycle Bin.
+func (st *AppState) ConfirmDeleteTarget() {
+	target := st.DeleteTarget.GetUntracked()
+	if target == "" {
+		return
+	}
+	st.DeleteTarget.Set("")
+	onDeleted := func() {
+		if cur := st.Doc.GetUntracked(); cur != nil && strings.EqualFold(filepath.Clean(cur.Path), filepath.Clean(target)) {
+			st.CX.Batch(func() {
+				st.Doc.Set(nil)
+				st.DocText.Set("")
+				st.DocDirty.Set(false)
+				st.DocIndex.Set(markdown.Index{})
+				if st.Workspace.GetUntracked() != nil {
+					st.Page.Set(PageLibrary)
+				} else {
+					st.Page.Set(PageWelcome)
+				}
+			})
+		}
+		st.RefreshWorkspaceSync()
+		st.PersistSession()
+	}
+
+	if desktop.IsAvailable(st.CX) {
+		desktop.TrashFile(st.CX, target, func(_ string, err error) {
+			if err != nil {
+				st.ShowError(locales.For(st.CX).ErrDeleteFile(err.Error()))
+				return
+			}
+			onDeleted()
+		})
+		return
+	}
+	// Headless test fallback when native desktop trash isn't attached.
+	if err := os.RemoveAll(target); err != nil {
+		st.ShowError(locales.For(st.CX).ErrDeleteFile(err.Error()))
+		return
+	}
+	onDeleted()
+}
+
+// RefreshWorkspaceSync rescans the current workspace immediately.
+func (st *AppState) RefreshWorkspaceSync() {
+	ws := st.Workspace.GetUntracked()
+	if ws == nil {
+		return
+	}
+	fresh, err := workspace.Scan(ws.Root)
+	if err != nil {
+		return
+	}
+	st.CX.Batch(func() {
+		st.Workspace.Set(fresh)
+		st.TreeVersion.Update(func(n int) int { return n + 1 })
+	})
+}
+
+// RefreshWorkspaceAsync rescans the workspace off the UI goroutine.
+func (st *AppState) RefreshWorkspaceAsync() {
+	ws := st.Workspace.GetUntracked()
+	if ws == nil {
+		return
+	}
+	root := ws.Root
+	go func() {
+		fresh, err := workspace.Scan(root)
+		if err != nil {
+			return
+		}
+		st.CX.Post(func() {
+			cur := st.Workspace.GetUntracked()
+			if cur == nil || cur.Root != root {
+				return
+			}
+			st.Workspace.Set(fresh)
+			st.TreeVersion.Update(func(n int) int { return n + 1 })
+		})
+	}()
+}
+
+// ToggleDir expands or collapses a directory node in the sidebar tree.
+func (st *AppState) ToggleDir(path string) {
+	key := strings.ToLower(filepath.Clean(path))
+	cur := st.ExpandedDirs.GetUntracked()
+	next := make(map[string]bool, len(cur)+1)
+	for k, v := range cur {
+		next[k] = v
+	}
+	next[key] = !cur[key]
+	st.ExpandedDirs.Set(next)
+}
+
+// IsDirExpanded reports whether path is expanded in the sidebar tree.
+func (st *AppState) IsDirExpanded(path string) bool {
+	return st.ExpandedDirs.Get()[strings.ToLower(filepath.Clean(path))]
+}
+
+func (st *AppState) expandAncestors(root, dir string) {
+	if root == "" || dir == "" {
+		return
+	}
+	cleanRoot := filepath.Clean(root)
+	cur := filepath.Clean(dir)
+	next := make(map[string]bool)
+	for k, v := range st.ExpandedDirs.GetUntracked() {
+		next[k] = v
+	}
+	for !strings.EqualFold(cur, cleanRoot) {
+		next[strings.ToLower(cur)] = true
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	st.ExpandedDirs.Set(next)
+}
+
+// CycleViewMode cycles Read -> Split -> Edit -> Read.
+func (st *AppState) CycleViewMode() {
+	st.UpdateSettings(func(s *session.Settings) {
+		switch s.ViewMode {
+		case session.ViewRead:
+			s.ViewMode = session.ViewSplit
+		case session.ViewSplit:
+			s.ViewMode = session.ViewEdit
+		default:
+			s.ViewMode = session.ViewRead
+		}
+	})
+}
+
+// SetViewMode switches the active document view mode.
+func (st *AppState) SetViewMode(mode session.ViewMode) {
+	st.UpdateSettings(func(s *session.Settings) {
+		s.ViewMode = mode
+	})
+}
+
+// NavigateUp moves one level up in the breadcrumb trail (Alt+Left).
+func (st *AppState) NavigateUp() {
+	if st.Page.GetUntracked() == PageSettings {
+		st.CloseSettings()
+		return
+	}
+	ws := st.Workspace.GetUntracked()
+	if ws == nil {
+		return
+	}
+	if st.Page.GetUntracked() == PageDocument {
+		dir := st.CurrentFolder.GetUntracked()
+		if dir == "" {
+			dir = ws.Root
+		}
+		st.OpenFolderInWorkspace(dir)
+		return
+	}
+	if st.Page.GetUntracked() == PageLibrary {
+		cur := filepath.Clean(st.CurrentFolder.GetUntracked())
+		if cur != "" && !strings.EqualFold(cur, filepath.Clean(ws.Root)) {
+			parent := filepath.Dir(cur)
+			if strings.HasPrefix(strings.ToLower(parent), strings.ToLower(ws.Root)) {
+				st.OpenFolderInWorkspace(parent)
+			}
+		}
+	}
+}
+
+// OpenSettings opens the full-screen Quiet.md settings page.
+func (st *AppState) OpenSettings() {
+	if cur := st.Page.GetUntracked(); cur != PageSettings {
+		st.PrevPage = cur
+	}
+	st.Page.Set(PageSettings)
+}
+
+// CloseSettings returns to the previous page before opening settings.
+func (st *AppState) CloseSettings() {
+	if st.Page.GetUntracked() != PageSettings {
+		return
+	}
+	target := st.PrevPage
+	if target == PageDocument && st.Doc.GetUntracked() == nil {
+		if st.Workspace.GetUntracked() != nil {
+			target = PageLibrary
+		} else {
+			target = PageWelcome
+		}
+	}
+	if target == PageLibrary && st.Workspace.GetUntracked() == nil {
+		target = PageWelcome
+	}
+	st.Page.Set(target)
+}
+
+// OpenFind opens the document find bar (optionally with replace row).
+func (st *AppState) OpenFind(withReplace bool) {
+	if st.Page.GetUntracked() != PageDocument {
+		return
+	}
+	mode := st.Settings.GetUntracked().ViewMode
+	if withReplace && mode == session.ViewRead {
+		st.SetViewMode(session.ViewSplit)
+	}
+	st.CX.Batch(func() {
+		st.FindOpen.Set(true)
+		st.ReplaceOpen.Set(withReplace && st.Settings.GetUntracked().ViewMode != session.ViewRead)
+	})
+	st.FindInputRef.Focus()
+}
+
+// CloseFind closes the find/replace bar and returns focus to the editor when editing.
+func (st *AppState) CloseFind() {
+	st.CX.Batch(func() {
+		st.FindOpen.Set(false)
+		st.ReplaceOpen.Set(false)
+	})
+	if st.Settings.GetUntracked().ViewMode != session.ViewRead {
+		st.EditorRef.Focus()
+	}
+}
+
+// FindNext jumps to the next match in the active editor or preview.
+func (st *AppState) FindNext() {
+	if !st.FindOpen.GetUntracked() {
+		return
+	}
+	mode := st.Settings.GetUntracked().ViewMode
+	if mode == session.ViewRead {
+		st.PreviewSearch.Next()
+	} else {
+		st.EditorRef.Run(beditor.FindNext)
+		if mode == session.ViewSplit {
+			st.PreviewSearch.Next()
+		}
+	}
+}
+
+// FindPrev jumps to the previous match in the active editor or preview.
+func (st *AppState) FindPrev() {
+	if !st.FindOpen.GetUntracked() {
+		return
+	}
+	mode := st.Settings.GetUntracked().ViewMode
+	if mode == session.ViewRead {
+		st.PreviewSearch.Previous()
+	} else {
+		st.EditorRef.Run(beditor.FindPrevious)
+		if mode == session.ViewSplit {
+			st.PreviewSearch.Previous()
+		}
+	}
+}
+
+// JumpToHeading scrolls both preview and editor to heading h.
+func (st *AppState) JumpToHeading(h markdown.Heading) {
+	st.scrollLeader = "outline"
+	st.scrollLockUntil = st.CX.Now().Add(260 * time.Millisecond)
+	st.CX.Batch(func() {
+		st.TopBlock.Set(h.BlockIndex)
+		st.CursorLine.Set(h.Line)
+		st.CursorCol.Set(0)
+	})
+	mode := st.Settings.GetUntracked().ViewMode
+	if mode == session.ViewRead || mode == session.ViewSplit {
+		st.PreviewListRef.ScrollToIndexAt(h.BlockIndex, 0, 0, true)
+	}
+	if mode == session.ViewEdit || mode == session.ViewSplit {
+		st.EditorRef.GoToLine(h.Line)
+		st.EditorRef.RevealPosition(beditor.Position{Line: h.Line}, false)
+	}
+}
+
+// OnEditorSelection tracks cursor line/column and drives preview sync in split view.
+func (st *AppState) OnEditorSelection(sels []beditor.Selection) {
+	if len(sels) == 0 {
+		return
+	}
+	head := sels[0].Head
+	st.CX.Batch(func() {
+		st.CursorLine.Set(head.Line)
+		st.CursorCol.Set(head.Column)
+	})
+	if st.Settings.GetUntracked().ViewMode == session.ViewSplit {
+		st.syncPreviewToLine(head.Line)
+	}
+}
+
+// OnPreviewVisible handles preview list scroll/viewability changes.
+func (st *AppState) OnPreviewVisible(items core.ViewableItems) {
+	if len(items.Viewable) == 0 {
+		return
+	}
+	topIdx := items.Viewable[0].Index
+	for _, v := range items.Viewable[1:] {
+		if v.Index < topIdx {
+			topIdx = v.Index
+		}
+	}
+	st.onPreviewTopBlock(topIdx)
+}
+
+// OnPreviewScroll reads ListPosition when available during native scroll.
+func (st *AppState) OnPreviewScroll() {
+	if pos, ok := st.PreviewListRef.ListPosition(); ok {
+		st.onPreviewTopBlock(pos.Index)
+	}
+}
+
+func (st *AppState) onPreviewTopBlock(topIdx int) {
+	if topIdx < 0 {
+		return
+	}
+	if st.TopBlock.GetUntracked() != topIdx {
+		st.TopBlock.Set(topIdx)
+	}
+	if st.Settings.GetUntracked().ViewMode != session.ViewSplit {
+		return
+	}
+	if st.scrollLeader != "preview" && st.CX.Now().Before(st.scrollLockUntil) {
+		return
+	}
+	idx := st.DocIndex.GetUntracked()
+	line := idx.LineForBlock(topIdx)
+	st.scrollLeader = "preview"
+	st.scrollLockUntil = st.CX.Now().Add(220 * time.Millisecond)
+	st.lastPolledLine = line
+	st.EditorRef.ScrollToLine(line)
+}
+
+func (st *AppState) syncPreviewToLine(line int) {
+	if st.scrollLeader != "editor" && st.CX.Now().Before(st.scrollLockUntil) {
+		return
+	}
+	idx := st.DocIndex.GetUntracked()
+	blockIdx := idx.BlockForLine(line)
+	if blockIdx < 0 {
+		return
+	}
+	st.scrollLeader = "editor"
+	st.scrollLockUntil = st.CX.Now().Add(220 * time.Millisecond)
+	if st.TopBlock.GetUntracked() != blockIdx {
+		st.TopBlock.Set(blockIdx)
+		st.PreviewListRef.ScrollToIndexAt(blockIdx, 0, 0, false)
+	}
+}
+
+func (st *AppState) scheduleEditorScrollPoll() {
+	var tick func()
+	tick = func() {
+		st.CX.AfterFunc(60*time.Millisecond, func() {
+			if st.editorFocused &&
+				st.Page.GetUntracked() == PageDocument &&
+				st.Settings.GetUntracked().ViewMode == session.ViewSplit {
+				vr := st.EditorRef.VisibleRange()
+				if vr.Start.Line != st.lastPolledLine {
+					st.lastPolledLine = vr.Start.Line
+					st.syncPreviewToLine(vr.Start.Line)
+				}
+			}
+			tick()
+		})
+	}
+	tick()
+}
+
+func (st *AppState) scheduleExternalPoll() {
+	var tick func()
+	tick = func() {
+		st.CX.AfterFunc(2*time.Second, func() {
+			st.CheckExternalChangeNow()
+			tick()
+		})
+	}
+	tick()
+}
+
+// CheckExternalChangeNow runs one non-blocking disk snapshot check for the active doc.
+func (st *AppState) CheckExternalChangeNow() {
+	doc := st.Doc.GetUntracked()
+	if doc == nil || doc.Path == "" || !doc.Snapshot.Exists || st.DocSaving.GetUntracked() {
+		return
+	}
+	path := doc.Path
+	snap := doc.Snapshot
+	go func() {
+		changed, _, err := document.CheckExternalChange(path, snap)
+		if err != nil || !changed {
+			return
+		}
+		st.CX.Post(func() {
+			cur := st.Doc.GetUntracked()
+			if cur == nil || cur.Path != path {
+				return
+			}
+			st.DocExternalChanged.Set(true)
+		})
+	}()
+}
+
+// SnippetFor returns a cached card preview snippet for entry, triggering an
+// asynchronous bounded head read (2 KiB max) if not yet cached.
+func (st *AppState) SnippetFor(entry *workspace.Entry) string {
+	_ = st.SnippetVersion.Get()
+	if entry == nil || entry.IsDir {
+		return ""
+	}
+	key := snippetKey(entry)
+	if val, ok := st.snippetCache.Load(key); ok {
+		return val.(string)
+	}
+	if _, loading := st.snippetInFlight.LoadOrStore(key, true); !loading {
+		path := entry.Path
+		go func() {
+			defer st.snippetInFlight.Delete(key)
+			head, err := workspace.ReadHead(path, 2048)
+			snippet := ""
+			if err == nil {
+				snippet = markdown.CardSnippet(head, 4, 160)
+			}
+			st.snippetCache.Store(key, snippet)
+			st.CX.Post(func() {
+				st.SnippetVersion.Update(func(n int) int { return n + 1 })
+			})
+		}()
+	}
+	return ""
+}
+
+func (st *AppState) invalidateSnippet(path string) {
+	clean := strings.ToLower(filepath.Clean(path))
+	st.snippetCache.Range(func(k, _ any) bool {
+		if ks, ok := k.(string); ok && strings.HasPrefix(ks, clean+"|") {
+			st.snippetCache.Delete(k)
+		}
+		return true
+	})
+	st.SnippetVersion.Update(func(n int) int { return n + 1 })
+}
+
+func snippetKey(e *workspace.Entry) string {
+	return strings.ToLower(filepath.Clean(e.Path)) + "|" + e.ModTime.UTC().Format(time.RFC3339Nano) + "|" + itoa64(e.Size)
+}
+
+// CopyMarkdown copies the active document's Markdown text to the system clipboard.
+func (st *AppState) CopyMarkdown() {
+	text := st.DocText.GetUntracked()
+	st.CX.SetClipboard(text)
+	st.Toaster.Show(nsui.ToastContent{
+		Type:     nsui.ToastSuccess,
+		Title:    locales.For(st.CX).CopiedMarkdown(),
+		Duration: 2 * time.Second,
+	})
+}
+
+// RevealCurrent opens the OS file manager highlighting the active document or folder.
+func (st *AppState) RevealCurrent() {
+	target := ""
+	if doc := st.Doc.GetUntracked(); doc != nil && doc.Path != "" && st.Page.GetUntracked() == PageDocument {
+		target = doc.Path
+	} else if dir := st.CurrentFolder.GetUntracked(); dir != "" {
+		target = dir
+	} else if ws := st.Workspace.GetUntracked(); ws != nil {
+		target = ws.Root
+	}
+	if target != "" && desktop.IsAvailable(st.CX) {
+		desktop.RevealFile(st.CX, target, nil)
+	}
+}
+
+// ShowError displays a non-blocking error toast.
+func (st *AppState) ShowError(msg string) {
+	st.Toaster.Show(nsui.ToastContent{
+		Type:     nsui.ToastError,
+		Title:    msg,
+		Duration: 4 * time.Second,
+	})
+}
+
+// CurrentCrumbs computes the Quiet.md header breadcrumbs for the current view.
+func (st *AppState) CurrentCrumbs() []workspace.Crumb {
+	ws := st.Workspace.Get()
+	root := ""
+	if ws != nil {
+		root = ws.Root
+	}
+	page := st.Page.Get()
+	if page == PageDocument {
+		if doc := st.Doc.Get(); doc != nil {
+			return workspace.Breadcrumbs(root, doc.Path, false)
+		}
+	}
+	if page == PageLibrary && ws != nil {
+		folder := st.CurrentFolder.Get()
+		if folder == "" {
+			folder = ws.Root
+		}
+		return workspace.Breadcrumbs(root, folder, true)
+	}
+	return nil
+}
+
+// FlattenedTreeRow represents one visible row of the sidebar file tree.
+type FlattenedTreeRow struct {
+	Entry    *workspace.Entry
+	Depth    int
+	Expanded bool
+}
+
+// VisibleTreeRows builds the flattened list of expanded sidebar entries.
+func (st *AppState) VisibleTreeRows() []FlattenedTreeRow {
+	_ = st.TreeVersion.Get()
+	ws := st.Workspace.Get()
+	if ws == nil {
+		return nil
+	}
+	expanded := st.ExpandedDirs.Get()
+	var rows []FlattenedTreeRow
+	var walk func(entries []*workspace.Entry, depth int)
+	walk = func(entries []*workspace.Entry, depth int) {
+		for _, e := range entries {
+			exp := e.IsDir && expanded[strings.ToLower(filepath.Clean(e.Path))]
+			rows = append(rows, FlattenedTreeRow{
+				Entry:    e,
+				Depth:    depth,
+				Expanded: exp,
+			})
+			if exp && len(e.Children) > 0 {
+				walk(e.Children, depth+1)
+			}
+		}
+	}
+	walk(ws.Children, 0)
+	return rows
+}
+
+func (st *AppState) activeDir() string {
+	if cur := st.CurrentFolder.GetUntracked(); cur != "" {
+		return cur
+	}
+	if doc := st.Doc.GetUntracked(); doc != nil && doc.Path != "" {
+		return filepath.Dir(doc.Path)
+	}
+	if ws := st.Workspace.GetUntracked(); ws != nil {
+		return ws.Root
+	}
+	return ""
+}
+
+func (st *AppState) cancelTimers() {
+	if st.stopAutoSave != nil {
+		st.stopAutoSave()
+		st.stopAutoSave = nil
+	}
+	if st.stopParseTimer != nil {
+		st.stopParseTimer()
+		st.stopParseTimer = nil
+	}
+}
+
+func (st *AppState) bumpMenu() {
+	st.MenuRevision.Update(func(n int) int { return n + 1 })
+}
+
+// LinkColor returns the theme's ink-blue accent used for document links,
+// outline ticks and focus indicators.
+func LinkColor(cx *core.Scope) core.Color {
+	return nsui.ColorsOf(cx).Info()
+}
+
+func itoa64(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [24]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+// SortRecentWorkspaces returns a copy of recent workspaces preserving MRU order.
+func SortRecentWorkspaces(paths []string) []string {
+	out := make([]string, len(paths))
+	copy(out, paths)
+	return out
+}
+
+// unused import guard for sort in case extended later
+var _ = sort.Search

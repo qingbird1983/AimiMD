@@ -1,0 +1,25 @@
+# NSGo build cache, test artifacts & local release outputs
+.nsgo/
+dist/
+
+# Local agent tooling
+.agents/
+
+# Go build & test outputs
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
