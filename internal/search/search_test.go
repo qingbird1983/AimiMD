@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 func writeFile(t *testing.T, dir, name, body string) string {
@@ -108,7 +109,8 @@ func TestSearchCanceled(t *testing.T) {
 
 func TestClipLineKeepsHitInView(t *testing.T) {
 	line := "  " + strings.Repeat("画", 200) + "needle" + strings.Repeat("画", 200)
-	display, col := clipLine(line, strings.Index(line, "needle"))
+	runeAt := utf8.RuneCountInString(line[:strings.Index(line, "needle")])
+	display, col := clipLine(line, runeAt)
 	if !strings.HasPrefix(display, "…") || !strings.HasSuffix(display, "…") {
 		t.Fatalf("display not clipped: %q", display)
 	}
@@ -118,5 +120,38 @@ func TestClipLineKeepsHitInView(t *testing.T) {
 	}
 	if n := len([]rune(display)); n > displayRunes+2 {
 		t.Fatalf("display has %d runes", n)
+	}
+}
+
+func TestSearchHandlesCaseExpansionRunes(t *testing.T) {
+	dir := t.TempDir()
+	// U+0130 'İ' is 2 bytes in UTF-8 and expands to 3 bytes ("i\u0307") under strings.ToLower.
+	path := writeFile(t, dir, "tr.md", "  "+strings.Repeat("İ", 150)+"Needle"+strings.Repeat("x", 150))
+	got := Search(context.Background(), []string{path}, "needle", Options{})
+	if len(got.Matches) != 1 {
+		t.Fatalf("matches = %+v", got.Matches)
+	}
+	m := got.Matches[0]
+	runes := []rune(m.Text)
+	if m.Column < 0 || m.Column+len("Needle") > len(runes) || string(runes[m.Column:m.Column+len("Needle")]) != "Needle" {
+		t.Fatalf("column %d misaligned in %q", m.Column, m.Text)
+	}
+}
+
+func TestSearchConcurrentPreservesLeadingFiles(t *testing.T) {
+	dir := t.TempDir()
+	var paths []string
+	for i := 0; i < 20; i++ {
+		name := string(rune('a'+i)) + ".md"
+		paths = append(paths, writeFile(t, dir, name, "hit\nhit\n"))
+	}
+	got := Search(context.Background(), paths, "hit", Options{MaxPerFile: 1, MaxMatches: 5, Workers: 4})
+	if len(got.Matches) != 5 || !got.Truncated {
+		t.Fatalf("got %d matches, truncated=%v", len(got.Matches), got.Truncated)
+	}
+	for i := 0; i < 5; i++ {
+		if got.Matches[i].Path != paths[i] {
+			t.Fatalf("match[%d] = %s, want %s", i, got.Matches[i].Path, paths[i])
+		}
 	}
 }

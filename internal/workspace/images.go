@@ -14,11 +14,6 @@ var imageExts = map[string]bool{
 	".gif": true, ".webp": true, ".svg": true,
 }
 
-// IsImageFile reports whether name has an extension the image import accepts.
-func IsImageFile(name string) bool {
-	return imageExts[strings.ToLower(filepath.Ext(name))]
-}
-
 // ImportImages copies sources into the document's assets folder and returns
 // their document-relative Markdown paths. A failed import removes the copies
 // it already made.
@@ -60,9 +55,13 @@ func ImportImages(docPath string, sources []string) ([]string, error) {
 			return nil, fmt.Errorf("%s: larger than 10 MiB", filepath.Base(src))
 		}
 		dst := filepath.Join(dir, filepath.Base(src))
-		if filepath.Clean(dst) != filepath.Clean(src) {
+		if !sameAssetFile(dst, src, info) {
 			if _, err := os.Stat(dst); err == nil {
-				dst = uniqueAssetPath(dir, filepath.Base(src))
+				dst, err = uniqueAssetPath(dir, filepath.Base(src))
+				if err != nil {
+					cleanup()
+					return nil, err
+				}
 			}
 			data, err := os.ReadFile(src)
 			if err != nil {
@@ -80,15 +79,25 @@ func ImportImages(docPath string, sources []string) ([]string, error) {
 	return out, nil
 }
 
-func uniqueAssetPath(dir, name string) string {
+func sameAssetFile(dst, src string, srcInfo os.FileInfo) bool {
+	if strings.EqualFold(filepath.Clean(dst), filepath.Clean(src)) {
+		return true
+	}
+	if dstInfo, err := os.Stat(dst); err == nil && srcInfo != nil {
+		return os.SameFile(dstInfo, srcInfo)
+	}
+	return false
+}
+
+func uniqueAssetPath(dir, name string) (string, error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for i := 2; i < 10000; i++ {
 		candidate := fmt.Sprintf("%s %d%s", stem, i, ext)
 		path := filepath.Join(dir, candidate)
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			return path
+			return path, nil
 		}
 	}
-	return filepath.Join(dir, name)
+	return "", fmt.Errorf("%s: too many copies in assets", name)
 }

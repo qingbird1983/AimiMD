@@ -12,6 +12,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	_ "golang.org/x/image/webp"
 )
 
 // imageViewer is the image lightbox's state: the picture it shows, its
@@ -170,7 +171,17 @@ func ImageViewerOverlay(cx *core.Scope, st *AppState) core.Node {
 					},
 					Style: style,
 				}
-			} else if v.Natural.Width > 0 && v.Natural.Height > 0 {
+			} else {
+				imgStyle := style
+				if v.Natural.Width <= 0 || v.Natural.Height <= 0 {
+					// Mount the image off-size until OnLoad reports its natural
+					// dimensions, so remote and uncached pictures still load.
+					imgStyle = core.Style{
+						Width:   core.Pt(1),
+						Height:  core.Pt(1),
+						Opacity: core.Alpha(0),
+					}
+				}
 				image = core.Image{
 					TestID: "image-viewer-image",
 					Source: core.Src(src),
@@ -190,7 +201,7 @@ func ImageViewerOverlay(cx *core.Scope, st *AppState) core.Node {
 							toggleZoom(e)
 						}
 					},
-					Style: style,
+					Style: imgStyle,
 				}
 			}
 			return core.View{

@@ -475,7 +475,7 @@ func (st *AppState) quickCommandItems() []base.CommandItem {
 	appendCmd("cycle-view", tr.MenuCycleView(), `mod+\`, lucide.Columns2(), tr.QuickGroupView())
 	appendCmd("find", tr.MenuFind(), "mod+f", lucide.Search(), tr.QuickGroupView())
 	appendCmd("replace", tr.MenuReplace(), "mod+h", lucide.Search(), tr.QuickGroupView())
-	if doc != nil && !st.DocReadOnly.GetUntracked() {
+	if doc != nil {
 		appendCmd("translate", tr.Translate(), "mod+t", lucide.Languages(), tr.QuickGroupTools())
 	}
 	if doc != nil && !st.DocReadOnly.GetUntracked() && st.Page.GetUntracked() == PageDocument {

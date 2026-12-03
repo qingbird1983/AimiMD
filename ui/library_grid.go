@@ -2,20 +2,14 @@ package ui
 
 import (
 	"fmt"
-	"path/filepath"
-	"sort"
-	"strings"
 	"sync"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
-	"aimimd/internal/session"
 	"aimimd/internal/workspace"
 	"aimimd/locales"
 )
@@ -65,6 +59,18 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 		return st.libraryEntries(ws.EntriesIn(st.CurrentFolder.Get()))
 	}, func(a, b []*workspace.Entry) bool { return false })
 
+	viewMode := core.NewMemo(cx, func() string {
+		return st.Settings.Get().LibraryView
+	})
+
+	entryKey := func(i int) any {
+		list := entries.Get()
+		if i >= 0 && i < len(list) && list[i] != nil {
+			return [2]any{list[i].IsDir, list[i].Path}
+		}
+		return i
+	}
+
 	return core.View{
 		TestID: "library-view",
 		OnLayout: func(b core.Bounds) {
@@ -84,11 +90,12 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 		},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
-				if st.Settings.Get().LibraryView == "list" {
-					return libraryList(cx, st, entries, st.FolderChoices(""))
+				_ = st.TreeVersion.Get()
+				folders := st.FolderChoices("")
+				if viewMode.Get() == "list" {
+					return libraryList(cx, st, entries, folders, entryKey)
 				}
 				m := metrics.Get()
-				folders := st.FolderChoices("")
 				return core.List{
 					TestID:        "library-grid",
 					NumColumns:    m.Cols,
@@ -96,7 +103,7 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 					ColumnGap:     core.Points(libCardGap * m.Scale),
 					EstimatedSize: libraryThumbPoints(m.Scale) + 20*m.Scale,
 					Count:         func() int { return len(entries.Get()) },
-					Key:           func(i int) any { return i },
+					Key:           entryKey,
 					Empty:         libraryEmpty(cx, st),
 					Header:        core.View{Style: core.Style{Height: core.Pt(16), FlexShrink: core.Shrink(0)}},
 					Footer:        core.View{Style: core.Style{Height: core.Pt(32), FlexShrink: core.Shrink(0)}},
@@ -119,103 +126,6 @@ func LibraryView(cx *core.Scope, st *AppState) core.Node {
 					},
 				}
 			}),
-		},
-	}
-}
-
-// libraryEntries applies the persisted library order to a folder's entries.
-func (st *AppState) libraryEntries(list []*workspace.Entry) []*workspace.Entry {
-	sess := st.Session.Get()
-	return sortLibraryEntries(list, st.Settings.Get(), sess.Opened)
-}
-
-// sortLibraryEntries orders entries by pinned state, folder grouping and the
-// chosen key; manual keeps the scan order.
-func sortLibraryEntries(list []*workspace.Entry, settings session.Settings, opened map[string]int64) []*workspace.Entry {
-	out := append([]*workspace.Entry(nil), list...)
-	pinned := make(map[string]bool, len(settings.Pinned))
-	for _, p := range settings.Pinned {
-		pinned[strings.ToLower(filepath.Clean(p))] = true
-	}
-	visited := func(e *workspace.Entry) int64 {
-		return opened[filepath.Clean(e.Path)]
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		pa := pinned[strings.ToLower(filepath.Clean(a.Path))]
-		pb := pinned[strings.ToLower(filepath.Clean(b.Path))]
-		if pa != pb {
-			return pa
-		}
-		if settings.LibraryFoldersFirst && a.IsDir != b.IsDir {
-			return a.IsDir
-		}
-		switch settings.LibrarySort {
-		case "visited":
-			va, vb := visited(a), visited(b)
-			if va != vb {
-				return va > vb
-			}
-		case "modified":
-			if !a.ModTime.Equal(b.ModTime) {
-				return a.ModTime.After(b.ModTime)
-			}
-		case "created":
-			if !a.CreatedAt.Equal(b.CreatedAt) {
-				return a.CreatedAt.After(b.CreatedAt)
-			}
-		case "title":
-			an, bn := strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName)
-			if an != bn {
-				return an < bn
-			}
-		default: // manual: keep the scan order
-			return false
-		}
-		an, bn := strings.ToLower(a.Name), strings.ToLower(b.Name)
-		if an != bn {
-			return an < bn
-		}
-		return a.Name < b.Name
-	})
-	return out
-}
-
-func libraryEmpty(cx *core.Scope, st *AppState) core.Node {
-	colors := nsui.ColorsOf(cx)
-	return core.View{
-		TestID: "library-empty",
-		Style: core.Style{
-			FlexGrow:       1,
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			Padding:        core.All(48),
-			Gap:            12,
-		},
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: func() string { return locales.EmptyFolderTitle(cx) },
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: colors.Text()}
-				},
-			},
-			core.Text{
-				ContentFunc: func() string { return locales.EmptyFolderDesc(cx) },
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: colors.Muted()}
-				},
-			},
-			core.View{
-				Style: core.Style{Margin: core.Edges{Top: 4}},
-				Children: []core.Node{
-					nsui.Button{
-						TestID:   "empty-new-file",
-						TextFunc: func() string { return locales.CreateFirstDoc(cx) },
-						Variant:  nsui.ButtonPrimary,
-						OnPress:  func() { st.OpenPromptNewFile(st.CurrentFolder.GetUntracked()) },
-					},
-				},
-			},
 		},
 	}
 }
@@ -354,7 +264,7 @@ func libraryMetaText(cx *core.Scope, entryAt func() *workspace.Entry, s core.Poi
 			if e.IsDir {
 				return locales.For(cx).FolderDocCount(e.MarkdownCount)
 			}
-			return formatLibraryDate(e.ModTime)
+			return formatLibraryDate(cx, e.ModTime)
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -723,7 +633,7 @@ func documentThumbText(cx *core.Scope, st *AppState, entryAt func() *workspace.E
 		},
 		RenderImage: func(cx *core.Scope, im textview.Image) core.Node {
 			return core.Image{
-				Source:     core.Src(resolveThumbAsset(e.Path, im.Src)),
+				Source:     core.Src(resolveAssetFrom(e.Path, im.Src)),
 				Label:      im.Alt,
 				ResizeMode: core.Cover,
 				Style: core.Style{
@@ -794,381 +704,4 @@ func documentEntries(e *workspace.Entry, limit int) []*workspace.Entry {
 		}
 	}
 	return out
-}
-
-// resolveThumbAsset turns a document-relative picture path into a local one,
-// without the app's current-document base.
-func resolveThumbAsset(docPath, src string) string {
-	src = strings.TrimSpace(src)
-	if src == "" || strings.HasPrefix(src, "data:") || strings.HasPrefix(src, "asset:") {
-		return src
-	}
-	lower := strings.ToLower(src)
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "file:") {
-		return src
-	}
-	if i := strings.IndexAny(src, "?#"); i >= 0 {
-		src = src[:i]
-	}
-	if filepath.IsAbs(src) {
-		return filepath.Clean(src)
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(docPath), filepath.FromSlash(src)))
-}
-
-func formatLibraryDate(t time.Time) string {
-	if t.IsZero() {
-		return "—"
-	}
-	now := time.Now()
-	y, m, d := t.Date()
-	ny, nm, nd := now.Date()
-	if y == ny && m == nm && d == nd {
-		return t.Format("15:04")
-	}
-	if y == ny {
-		return fmt.Sprintf("%d月%d日 %s", int(m), d, t.Format("15:04"))
-	}
-	return t.Format("2006年1月2日")
-}
-
-// libraryMenuChildren is the card and row menu shared by both layouts.
-func libraryMenuChildren(cx *core.Scope, st *AppState, entryAt func() *workspace.Entry, folders []*workspace.Entry) []core.Node {
-	e := entryAt()
-	if e == nil {
-		return nil
-	}
-	src := e.Path
-	isDir := e.IsDir
-	openNew := func() {
-		url := "file:///" + filepath.ToSlash(src)
-		st.CX.OpenURL(url, func(ok bool) {
-			if ok {
-				return
-			}
-			if isDir {
-				st.OpenFolderInWorkspace(src)
-			} else {
-				st.OpenDocumentFromUser(src)
-			}
-		})
-	}
-	var moveChildren []core.Node
-	for _, dir := range folders {
-		if len(moveChildren) >= 24 {
-			// shortcut: the submenu holds a page of folders; a full tree
-			// picker can replace it when the library grows huge.
-			break
-		}
-		if underPath(dir.Path, src) {
-			continue
-		}
-		target := dir
-		moveChildren = append(moveChildren, nsui.MenuItem{
-			Text:     target.DisplayName,
-			Icon:     lucide.Folder,
-			OnSelect: func() { st.MoveEntryTo(src, target.Path) },
-		})
-	}
-	pinText := func() string {
-		if st.IsPinned(src) {
-			return locales.UnpinEntry(cx)
-		}
-		return locales.PinToTop(cx)
-	}
-
-	var out []core.Node
-	if isDir {
-		out = append(out, nsui.MenuItem{
-			TextFunc: func() string { return locales.NewChildDoc(cx) },
-			Icon:     lucide.FilePlus,
-			OnSelect: func() { st.OpenPromptNewFile(src) },
-		})
-	}
-	out = append(out,
-		nsui.MenuItem{
-			TextFunc: func() string { return locales.OpenInNewWindow(cx) },
-			Icon:     lucide.SquareArrowOutUpRight,
-			OnSelect: openNew,
-		},
-		nsui.MenuSeparator{},
-		nsui.MenuItem{
-			TextFunc: func() string { return locales.DuplicateEntry(cx) },
-			Icon:     lucide.Copy,
-			OnSelect: func() { st.DuplicateEntry(src) },
-		},
-		nsui.Submenu{
-			Text:     locales.MoveTo(cx),
-			Back:     locales.BackToParent(cx),
-			Children: moveChildren,
-		},
-		nsui.MenuItem{
-			TextFunc: func() string { return locales.RevealInExplorer(cx) },
-			Icon:     lucide.FolderOpen,
-			OnSelect: func() {
-				if desktop.IsAvailable(cx) {
-					desktop.RevealFile(cx, src, nil)
-				}
-			},
-		},
-		nsui.MenuSeparator{},
-		nsui.MenuItem{
-			TextFunc: pinText,
-			Icon:     lucide.Pin,
-			OnSelect: func() { st.TogglePin(src) },
-		},
-		nsui.MenuItem{
-			TextFunc: func() string { return locales.RenameFile(cx) },
-			Icon:     lucide.Pencil,
-			OnSelect: func() { st.OpenPromptRename(src) },
-		},
-		nsui.MenuSeparator{},
-		nsui.MenuItem{
-			TextFunc: func() string { return locales.DeleteFile(cx) },
-			Icon:     lucide.Trash,
-			Variant:  nsui.MenuItemDanger,
-			OnSelect: func() { st.DeleteTarget.Set(src) },
-		},
-	)
-	return out
-}
-
-// libraryLayoutMenu switches grid/list and the persisted order.
-func libraryLayoutMenu(cx *core.Scope, st *AppState) core.Node {
-	colors := nsui.ColorsOf(cx)
-	setView := func(v string) {
-		st.UpdateSettings(func(s *session.Settings) { s.LibraryView = v })
-	}
-	setSort := func(v string) {
-		st.UpdateSettings(func(s *session.Settings) { s.LibrarySort = v })
-	}
-	sortItem := func(testID string, label func() string, key string) core.Node {
-		return nsui.MenuItem{
-			TestID:   testID,
-			TextFunc: label,
-			Icon:     lucide.ArrowDownUp,
-			Checked:  func() bool { return st.Settings.Get().LibrarySort == key },
-			OnSelect: func() { setSort(key) },
-		}
-	}
-	return nsui.Menu{
-		TestID:    "library-layout-menu",
-		LabelFunc: func() string { return locales.LibraryLayout(cx) },
-		Trigger: nsui.Button{
-			Variant:  nsui.ButtonGhost,
-			Icon:     lucide.LayoutGrid,
-			IconSize: iconStandard,
-			Side:     32,
-			Tint:     colors.Muted,
-		},
-		Children: []core.Node{
-			nsui.MenuLabel{Text: locales.LibraryLayout(cx)},
-			nsui.MenuItem{
-				TestID:   "library-view-grid",
-				TextFunc: func() string { return locales.LibraryGrid(cx) },
-				Icon:     lucide.LayoutGrid,
-				Checked:  func() bool { return st.Settings.Get().LibraryView != "list" },
-				OnSelect: func() { setView("grid") },
-			},
-			nsui.MenuItem{
-				TestID:   "library-view-list",
-				TextFunc: func() string { return locales.LibraryList(cx) },
-				Icon:     lucide.List,
-				Checked:  func() bool { return st.Settings.Get().LibraryView == "list" },
-				OnSelect: func() { setView("list") },
-			},
-			nsui.MenuSeparator{},
-			nsui.MenuLabel{Text: locales.LibrarySort(cx)},
-			sortItem("library-sort-manual", func() string { return locales.SortManual(cx) }, "manual"),
-			sortItem("library-sort-visited", func() string { return locales.SortVisited(cx) }, "visited"),
-			sortItem("library-sort-modified", func() string { return locales.SortModified(cx) }, "modified"),
-			sortItem("library-sort-created", func() string { return locales.SortCreated(cx) }, "created"),
-			sortItem("library-sort-title", func() string { return locales.SortTitle(cx) }, "title"),
-			nsui.MenuSeparator{},
-			nsui.MenuItem{
-				TestID:   "library-folders-first",
-				TextFunc: func() string { return locales.FoldersFirst(cx) },
-				Icon:     lucide.Folder,
-				Checked:  func() bool { return st.Settings.Get().LibraryFoldersFirst },
-				OnSelect: func() {
-					st.UpdateSettings(func(s *session.Settings) { s.LibraryFoldersFirst = !s.LibraryFoldersFirst })
-				},
-			},
-		},
-	}
-}
-
-// libraryList shows the same entries as a table with four columns.
-func libraryList(cx *core.Scope, st *AppState, entries *core.Memo[[]*workspace.Entry], folders []*workspace.Entry) core.Node {
-	colors := nsui.ColorsOf(cx)
-	headerStyle := core.Style{
-		FontSize:   12,
-		Color:      colors.Muted(),
-		FontWeight: core.FontWeightMedium,
-	}
-	column := func(label string) core.Node {
-		return core.View{
-			Style: core.Style{Width: core.Pt(140), FlexShrink: core.Shrink(0)},
-			Children: []core.Node{
-				core.Text{Content: label, MaxLines: 1, Style: headerStyle},
-			},
-		}
-	}
-	return core.View{
-		TestID: "library-list",
-		Style: core.Style{
-			FlexGrow:   1,
-			FlexShrink: core.Shrink(1),
-			MinHeight:  core.Pt(0),
-			Padding:    core.Symmetric(0, 32),
-		},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{
-					Direction:   core.Row,
-					AlignItems:  core.AlignCenter,
-					Height:      core.Pt(36),
-					Padding:     core.Symmetric(0, 10),
-					Gap:         12,
-					Borders:     core.Edges{Bottom: 1},
-					BorderColor: colors.Line(),
-				},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
-						Children: []core.Node{
-							core.Text{Content: locales.ColumnTitle(cx), MaxLines: 1, Style: headerStyle},
-						},
-					},
-					column(locales.ColumnModified(cx)),
-					column(locales.ColumnCreated(cx)),
-					column(locales.ColumnVisited(cx)),
-				},
-			},
-			core.List{
-				TestID:        "library-list-rows",
-				EstimatedSize: 48,
-				Count:         func() int { return len(entries.Get()) },
-				Key:           func(i int) any { return i },
-				Empty:         libraryEmpty(cx, st),
-				Footer:        core.View{Style: core.Style{Height: core.Pt(32), FlexShrink: core.Shrink(0)}},
-				Style: core.Style{
-					FlexGrow:   1,
-					FlexShrink: core.Shrink(1),
-					MinHeight:  core.Pt(0),
-				},
-				Row: func(cx *core.Scope, row core.ListRow) core.Node {
-					return libraryListRow(cx, st, entries, folders, row.Index())
-				},
-			},
-		},
-	}
-}
-
-func libraryListRow(cx *core.Scope, st *AppState, entries *core.Memo[[]*workspace.Entry], folders []*workspace.Entry, index int) core.Node {
-	colors := nsui.ColorsOf(cx)
-	entryAt := func() *workspace.Entry {
-		list := entries.Get()
-		if index < 0 || index >= len(list) {
-			return nil
-		}
-		return list[index]
-	}
-	e := entryAt()
-	if e == nil {
-		return core.View{}
-	}
-	selected := func() bool {
-		cur := entryAt()
-		if cur == nil {
-			return false
-		}
-		if cur.IsDir {
-			return strings.EqualFold(filepath.Clean(st.CurrentFolder.Get()), filepath.Clean(cur.Path))
-		}
-		doc := st.Doc.Get()
-		return doc != nil && strings.EqualFold(filepath.Clean(doc.Path), filepath.Clean(cur.Path))
-	}
-	visited := "—"
-	sess := st.Session.Get()
-	if at, ok := sess.DocumentOpened(e.Path); ok && at > 0 {
-		visited = formatLibraryDate(time.Unix(at, 0))
-	}
-	timeCell := func(value string) core.Node {
-		return core.View{
-			Style: core.Style{Width: core.Pt(140), FlexShrink: core.Shrink(0)},
-			Children: []core.Node{
-				core.Text{
-					Content:  value,
-					MaxLines: 1,
-					Style:    core.Style{FontSize: 12, Color: colors.Faint(), FontVariant: core.FontTabularNums},
-				},
-			},
-		}
-	}
-	icon := lucide.FileText
-	if e.IsDir {
-		icon = lucide.Folder
-	}
-	rowButton := base.Button{
-		TestID: "library-row",
-		OnPress: func(core.PressEvent) {
-			cur := entryAt()
-			if cur == nil {
-				return
-			}
-			if cur.IsDir {
-				st.OpenFolderInWorkspace(cur.Path)
-			} else {
-				st.OpenDocumentFromUser(cur.Path)
-			}
-		},
-		StyleFunc: func() core.Style {
-			s := core.Style{
-				Group:        "library-row",
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Width:        core.Pct(100),
-				Height:       core.Pt(48),
-				Padding:      core.Symmetric(0, 10),
-				Gap:          12,
-				CornerRadius: 8,
-				Hover:        &core.Style{Background: colors.Hover()},
-				Active:       &core.Style{Background: colors.Pressed()},
-				FocusVisible: focusRing(cx),
-				Transition:   hoverTransition,
-				Borders:      core.Edges{Bottom: 1},
-				BorderColor:  colors.Line(),
-			}
-			if selected() {
-				s.Background = nsui.Alpha(colors.Text(), 0.05)
-			}
-			return s
-		},
-		Children: []core.Node{
-			core.Icon{
-				SVG: icon(),
-				StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: colors.Muted(), FlexShrink: core.Shrink(0)}
-				},
-			},
-			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
-				Children: []core.Node{
-					core.Text{
-						Content:  e.DisplayName,
-						MaxLines: 1,
-						Style:    core.Style{FontSize: 13, Color: colors.Text()},
-					},
-				},
-			},
-			timeCell(formatLibraryDate(e.ModTime)),
-			timeCell(formatLibraryDate(e.CreatedAt)),
-			timeCell(visited),
-		},
-	}
-	return nsui.ContextMenu{
-		Trigger:  rowButton,
-		Children: libraryMenuChildren(cx, st, entryAt, folders),
-	}
 }

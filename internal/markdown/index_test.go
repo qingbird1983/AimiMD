@@ -121,12 +121,14 @@ func TestCountWordsCJKAndEnglish(t *testing.T) {
 	}
 }
 
-func TestCardSnippetSkipsFrontmatter(t *testing.T) {
-	src := "---\ntitle: Demo\ntags: [a, b]\n---\n\n# 标题\n\n第一段 **粗体** 内容。\n第二行。\n"
-	got := CardSnippet(src, 3, 100)
-	want := "标题\n第一段 粗体 内容。\n第二行。"
-	if got != want {
-		t.Errorf("CardSnippet = %q, want %q", got, want)
+func TestSplitFrontmatterWithoutTrailingNewline(t *testing.T) {
+	src := "---\ntitle: OnlyHeader\n---"
+	fm, body, ok := SplitFrontmatter(src)
+	if !ok {
+		t.Fatal("expected frontmatter to be detected without trailing newline")
+	}
+	if !strings.Contains(fm, "title: OnlyHeader") || body != "" {
+		t.Fatalf("SplitFrontmatter = (%q, %q)", fm, body)
 	}
 }
 
@@ -236,17 +238,17 @@ func TestFootnoteRefs(t *testing.T) {
 	}
 }
 
-func TestParseFrontmatterMeta(t *testing.T) {
+func TestParseFrontmatterFields(t *testing.T) {
 	src := "---\ntitle: \"演示\"\nauthor: 测试作者\ndate: 2026-08-18\ntags: [markdown, test]\ndescription: 说明文字\n---"
 	m := ParseFrontmatter(src)
-	if m.Title != "演示" || m.Author != "测试作者" || m.Date != "2026-08-18" {
-		t.Errorf("meta = %+v", m)
+	if len(m.Fields) != 5 {
+		t.Fatalf("fields = %+v", m.Fields)
 	}
-	if m.Tags != "markdown, test" {
-		t.Errorf("tags = %q", m.Tags)
+	if m.Fields[0].Key != "title" || m.Fields[0].Value != "演示" {
+		t.Errorf("fields[0] = %+v", m.Fields[0])
 	}
-	if len(m.Extra) != 1 || m.Extra[0].Key != "description" {
-		t.Errorf("extra = %+v", m.Extra)
+	if m.Fields[4].Key != "description" || m.Fields[4].Value != "说明文字" {
+		t.Errorf("fields[4] = %+v", m.Fields[4])
 	}
 }
 
@@ -267,9 +269,6 @@ func TestParseFrontmatterFieldsKeepOrderAndNesting(t *testing.T) {
 	}
 	if got := m.Fields[3].Children[0]; got.Key != "author" || got.Value != "Damir Sokolovsky" {
 		t.Errorf("metadata.author = %+v", got)
-	}
-	if m.Author != "" {
-		t.Errorf("nested author leaked into Author = %q", m.Author)
 	}
 }
 

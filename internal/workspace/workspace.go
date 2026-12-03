@@ -30,7 +30,6 @@ type Entry struct {
 	Size          int64
 	Children      []*Entry
 	MarkdownCount int
-	PreviewNames  []string
 }
 
 // Crumb is one segment in the header breadcrumb bar.
@@ -94,20 +93,19 @@ func Scan(root string) (*Workspace, error) {
 		Name:   filepath.Base(absRoot),
 		byPath: make(map[string]*Entry),
 	}
-	children, mdCount, _ := scanDir(absRoot, absRoot, ws.byPath)
+	children, mdCount := scanDir(absRoot, absRoot, ws.byPath)
 	ws.Children = children
 	ws.MarkdownCount = mdCount
 	return ws, nil
 }
 
-func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []string) {
+func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int) {
 	dirEntries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, 0, nil
+		return nil, 0
 	}
 	var dirs, files []*Entry
 	totalMD := 0
-	var previewNames []string
 
 	for _, de := range dirEntries {
 		name := de.Name()
@@ -126,7 +124,7 @@ func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []strin
 		}
 
 		if de.IsDir() {
-			children, subMD, subPreviews := scanDir(root, full, byPath)
+			children, subMD := scanDir(root, full, byPath)
 			if subMD == 0 {
 				// Nothing readable lives below it: keep it out of the tree.
 				continue
@@ -141,7 +139,6 @@ func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []strin
 				CreatedAt:     createdTime(info),
 				Children:      children,
 				MarkdownCount: subMD,
-				PreviewNames:  subPreviews,
 			}
 			dirs = append(dirs, entry)
 			byPath[normKey(full)] = entry
@@ -170,26 +167,10 @@ func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []strin
 	sortEntries(dirs)
 	sortEntries(files)
 
-	for _, f := range files {
-		if len(previewNames) < 3 {
-			previewNames = append(previewNames, f.DisplayName)
-		}
-	}
-	if len(previewNames) < 3 {
-		for _, d := range dirs {
-			for _, p := range d.PreviewNames {
-				if len(previewNames) >= 3 {
-					break
-				}
-				previewNames = append(previewNames, p)
-			}
-		}
-	}
-
 	out := make([]*Entry, 0, len(dirs)+len(files))
 	out = append(out, dirs...)
 	out = append(out, files...)
-	return out, totalMD, previewNames
+	return out, totalMD
 }
 
 func sortEntries(entries []*Entry) {

@@ -53,7 +53,6 @@ var Parameters = map[string][]string{
 	"ErrOpenFile":           {"msg"},
 	"ErrSaveFile":           {"msg"},
 	"ErrCreateFile":         {"msg"},
-	"ErrRenameFile":         {"msg"},
 	"ErrMoveFile":           {"msg"},
 	"ErrDeleteFile":         {"msg"},
 	"ErrOpenWorkspace":      {"msg"},
@@ -78,7 +77,6 @@ type Translation struct {
 	ErrOpenFile           func(msg string) string
 	ErrSaveFile           func(msg string) string
 	ErrCreateFile         func(msg string) string
-	ErrRenameFile         func(msg string) string
 	ErrMoveFile           func(msg string) string
 	ErrDeleteFile         func(msg string) string
 	ErrOpenWorkspace      func(msg string) string
@@ -125,7 +123,6 @@ const (
 	textQuickGroupView
 	textQuickGroupTools
 	textQuickGroupApp
-	textSwitchWorkspace
 	textOpenFolder
 	textOpenFile
 	textOpenProject
@@ -135,14 +132,11 @@ const (
 	textRefresh
 	textRemoveProject
 	textRecentWorkspaces
-	textNoWorkspaceOpened
 	textSettings
 	textBackToLibrary
 	textEmptyFolderTitle
 	textEmptyFolderDesc
 	textCreateFirstDoc
-	textWorkspaceRoot
-	textEmptyDocPreview
 	textEmptyDocHint
 	textUntitledBase
 	textLibraryLayout
@@ -315,14 +309,10 @@ const (
 	textCheckForUpdatesDesc
 	textFootnotesTitle
 	textTranslate
-	textTranslateExit
 	textTranslateBusy
 	textTranslateAllCached
 	textTranslateDone
-	textTranslateFailed
-	textTranslateRetryFailed
 	textTranslateNotConfigured
-	textTranslatePrivacy
 	textTranslateEngine
 	textTranslateEngineDesc
 	textTranslateEngineFree
@@ -335,7 +325,6 @@ const (
 	textTranslateProviderICiba
 	textTranslateFallback
 	textTranslateNothing
-	textTranslateSettingsDesc
 	textTranslateBaseURL
 	textTranslateBaseURLDesc
 	textTranslateBaseURLPlaceholder
@@ -346,13 +335,11 @@ const (
 	textTranslateAPIKeyDesc
 	textTranslateAPIKeyPlaceholder
 	textTranslateTest
-	textTranslateTesting
 	textTranslateTestOK
 	textTranslateTestFailed
 	textTranslateClearCache
 	textTranslateClearCacheDesc
 	textTranslateCacheCleared
-	textTranslateEnableHint
 	textCopyCode
 	numTexts
 )
@@ -393,7 +380,6 @@ var keyOfText = [numTexts]string{
 	"quickGroupView",
 	"quickGroupTools",
 	"quickGroupApp",
-	"switchWorkspace",
 	"openFolder",
 	"openFile",
 	"openProject",
@@ -403,14 +389,11 @@ var keyOfText = [numTexts]string{
 	"refresh",
 	"removeProject",
 	"recentWorkspaces",
-	"noWorkspaceOpened",
 	"settings",
 	"backToLibrary",
 	"emptyFolderTitle",
 	"emptyFolderDesc",
 	"createFirstDoc",
-	"workspaceRoot",
-	"emptyDocPreview",
 	"emptyDocHint",
 	"untitledBase",
 	"libraryLayout",
@@ -583,14 +566,10 @@ var keyOfText = [numTexts]string{
 	"checkForUpdatesDesc",
 	"footnotesTitle",
 	"translate",
-	"translateExit",
 	"translateBusy",
 	"translateAllCached",
 	"translateDone",
-	"translateFailed",
-	"translateRetryFailed",
 	"translateNotConfigured",
-	"translatePrivacy",
 	"translateEngine",
 	"translateEngineDesc",
 	"translateEngineFree",
@@ -603,7 +582,6 @@ var keyOfText = [numTexts]string{
 	"translateProviderICiba",
 	"translateFallback",
 	"translateNothing",
-	"translateSettingsDesc",
 	"translateBaseURL",
 	"translateBaseURLDesc",
 	"translateBaseURLPlaceholder",
@@ -614,13 +592,11 @@ var keyOfText = [numTexts]string{
 	"translateAPIKeyDesc",
 	"translateAPIKeyPlaceholder",
 	"translateTest",
-	"translateTesting",
 	"translateTestOK",
 	"translateTestFailed",
 	"translateClearCache",
 	"translateClearCacheDesc",
 	"translateCacheCleared",
-	"translateEnableHint",
 	"copyCode",
 }
 
@@ -659,7 +635,6 @@ var textsZhHans = i18n.NewTexts(""+
 	"视图"+
 	"工具"+
 	"应用"+
-	"切换文库"+
 	"打开文件夹"+
 	"打开文件"+
 	"打开项目"+
@@ -669,14 +644,11 @@ var textsZhHans = i18n.NewTexts(""+
 	"刷新"+
 	"从侧栏移除项目"+
 	"最近的文库"+
-	"尚未打开文库"+
 	"设置"+
 	"返回文档"+
 	"此文件夹下没有 Markdown 文件"+
 	"创建一个新的 Markdown 文档开始写作，或打开其他文件夹"+
 	"新建文档"+
-	"文库"+
-	"空白文档"+
 	"文档为空，切换到分栏或编辑模式开始书写"+
 	"未命名"+
 	"布局"+
@@ -849,14 +821,10 @@ var textsZhHans = i18n.NewTexts(""+
 	"从 GitHub Releases 检查并安装新版本"+
 	"脚注"+
 	"翻译"+
-	"返回原文"+
 	"正在翻译…"+
 	"全部命中缓存"+
 	"翻译完成"+
-	"翻译失败"+
-	"重试失败块"+
 	"请先在设置里填写 LLM 接口，或切换到免费引擎"+
-	"翻译会把当前文档的正文发送给所选引擎：免费模式发送到 Google，LLM 模式发送到你配置的接口。是否继续？"+
 	"翻译引擎"+
 	"免费引擎无需 Key；免费不可用或质量不够时可切到 LLM"+
 	"免费"+
@@ -869,7 +837,6 @@ var textsZhHans = i18n.NewTexts(""+
 	"爱词霸"+
 	"免费翻译不可用，已回退到 LLM"+
 	"这篇文档没有需要翻译的文本"+
-	"用 OpenAI 兼容接口把外文文档翻译成简体中文"+
 	"接口地址"+
 	"填写服务根地址，应用追加 /chat/completions"+
 	"https://api.deepseek.com"+
@@ -880,13 +847,11 @@ var textsZhHans = i18n.NewTexts(""+
 	"保存在本地配置中；也可用环境变量 AIIMD_TRANSLATE_API_KEY 覆盖"+
 	"sk-..."+
 	"测试连接"+
-	"正在测试…"+
 	"连接成功"+
 	"连接失败"+
 	"清除翻译缓存"+
 	"删除所有已缓存的译文，下次翻译会重新请求"+
 	"翻译缓存已清除"+
-	"译文只读，不会写回文件"+
 	"复制代码",
 	[]uint16{
 		6,
@@ -922,7 +887,6 @@ var textsZhHans = i18n.NewTexts(""+
 		6,
 		6,
 		6,
-		12,
 		15,
 		12,
 		12,
@@ -932,13 +896,10 @@ var textsZhHans = i18n.NewTexts(""+
 		6,
 		21,
 		15,
-		18,
 		6,
 		12,
 		37,
 		73,
-		12,
-		6,
 		12,
 		57,
 		9,
@@ -1112,14 +1073,10 @@ var textsZhHans = i18n.NewTexts(""+
 		44,
 		6,
 		6,
-		12,
 		15,
 		18,
 		12,
-		12,
-		15,
 		62,
-		143,
 		12,
 		71,
 		6,
@@ -1132,7 +1089,6 @@ var textsZhHans = i18n.NewTexts(""+
 		9,
 		40,
 		39,
-		59,
 		12,
 		54,
 		24,
@@ -1143,13 +1099,11 @@ var textsZhHans = i18n.NewTexts(""+
 		79,
 		6,
 		12,
-		15,
 		12,
 		12,
 		18,
 		60,
 		21,
-		33,
 		12,
 	})
 
@@ -1188,7 +1142,6 @@ var textsEn = i18n.NewTexts(""+
 	"View"+
 	"Tools"+
 	"App"+
-	"Switch library"+
 	"Open folder"+
 	"Open file"+
 	"Open project"+
@@ -1198,14 +1151,11 @@ var textsEn = i18n.NewTexts(""+
 	"Refresh"+
 	"Remove project from sidebar"+
 	"Recent libraries"+
-	"No library open"+
 	"Settings"+
 	"Back to document"+
 	"No Markdown files in this folder"+
 	"Create a new Markdown document to start writing, or open another folder"+
 	"New document"+
-	"Library"+
-	"Empty document"+
 	"This document is empty — switch to Split or Edit mode to start writing"+
 	"Untitled"+
 	"Layout"+
@@ -1378,14 +1328,10 @@ var textsEn = i18n.NewTexts(""+
 	"Check GitHub Releases and install a newer version"+
 	"Footnotes"+
 	"Translate"+
-	"Back to source"+
 	"Translating…"+
 	"Loaded from cache"+
 	"Translation complete"+
-	"Translation failed"+
-	"Retry failed blocks"+
 	"Set up an LLM endpoint in Settings, or switch to the free engine"+
-	"Translation sends the document text to the selected engine: the free engine sends it to Google, the LLM engine to the endpoint you configured. Continue?"+
 	"Engine"+
 	"The free engine needs no key; switch to the LLM when it is unavailable or the quality is not enough"+
 	"Free"+
@@ -1398,7 +1344,6 @@ var textsEn = i18n.NewTexts(""+
 	"Kingsoft"+
 	"The free engine failed; switched to the LLM"+
 	"This document has no text to translate"+
-	"Translate foreign documents into Simplified Chinese with an OpenAI-compatible endpoint"+
 	"Endpoint"+
 	"Use the service root; the app appends /chat/completions"+
 	"https://api.deepseek.com"+
@@ -1409,13 +1354,11 @@ var textsEn = i18n.NewTexts(""+
 	"Stored in local settings; the AIIMD_TRANSLATE_API_KEY environment variable overrides it"+
 	"sk-..."+
 	"Test connection"+
-	"Testing…"+
 	"Connection works"+
 	"Connection failed"+
 	"Clear translation cache"+
 	"Delete every cached translation; the next read requests them again"+
 	"Translation cache cleared"+
-	"The translated view is read-only and never writes to the file"+
 	"Copy code",
 	[]uint16{
 		6,
@@ -1451,7 +1394,6 @@ var textsEn = i18n.NewTexts(""+
 		4,
 		5,
 		3,
-		14,
 		11,
 		9,
 		12,
@@ -1461,14 +1403,11 @@ var textsEn = i18n.NewTexts(""+
 		7,
 		27,
 		16,
-		15,
 		8,
 		16,
 		32,
 		71,
 		12,
-		7,
-		14,
 		72,
 		8,
 		6,
@@ -1642,13 +1581,9 @@ var textsEn = i18n.NewTexts(""+
 		9,
 		9,
 		14,
-		14,
 		17,
 		20,
-		18,
-		19,
 		64,
-		152,
 		6,
 		99,
 		4,
@@ -1661,7 +1596,6 @@ var textsEn = i18n.NewTexts(""+
 		8,
 		43,
 		38,
-		86,
 		8,
 		55,
 		24,
@@ -1672,13 +1606,11 @@ var textsEn = i18n.NewTexts(""+
 		87,
 		6,
 		15,
-		10,
 		16,
 		17,
 		23,
 		66,
 		25,
-		61,
 		9,
 	})
 
@@ -1762,9 +1694,6 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ErrCreateFile != nil {
 		s.ErrCreateFile = t.ErrCreateFile
-	}
-	if t.ErrRenameFile != nil {
-		s.ErrRenameFile = t.ErrRenameFile
 	}
 	if t.ErrMoveFile != nil {
 		s.ErrMoveFile = t.ErrMoveFile
@@ -2033,13 +1962,6 @@ func QuickGroupApp(cx *core.Scope) string { return For(cx).QuickGroupApp() }
 // QuickGroupApp is the package's QuickGroupApp in the language of msgs.
 func (msgs Messages) QuickGroupApp() string { return msgs.text(textQuickGroupApp) }
 
-// SwitchWorkspace says "切换文库"
-// in the language the app shows under cx.
-func SwitchWorkspace(cx *core.Scope) string { return For(cx).SwitchWorkspace() }
-
-// SwitchWorkspace is the package's SwitchWorkspace in the language of msgs.
-func (msgs Messages) SwitchWorkspace() string { return msgs.text(textSwitchWorkspace) }
-
 // OpenFolder says "打开文件夹"
 // in the language the app shows under cx.
 func OpenFolder(cx *core.Scope) string { return For(cx).OpenFolder() }
@@ -2103,13 +2025,6 @@ func RecentWorkspaces(cx *core.Scope) string { return For(cx).RecentWorkspaces()
 // RecentWorkspaces is the package's RecentWorkspaces in the language of msgs.
 func (msgs Messages) RecentWorkspaces() string { return msgs.text(textRecentWorkspaces) }
 
-// NoWorkspaceOpened says "尚未打开文库"
-// in the language the app shows under cx.
-func NoWorkspaceOpened(cx *core.Scope) string { return For(cx).NoWorkspaceOpened() }
-
-// NoWorkspaceOpened is the package's NoWorkspaceOpened in the language of msgs.
-func (msgs Messages) NoWorkspaceOpened() string { return msgs.text(textNoWorkspaceOpened) }
-
 // Settings says "设置"
 // in the language the app shows under cx.
 func Settings(cx *core.Scope) string { return For(cx).Settings() }
@@ -2144,13 +2059,6 @@ func CreateFirstDoc(cx *core.Scope) string { return For(cx).CreateFirstDoc() }
 
 // CreateFirstDoc is the package's CreateFirstDoc in the language of msgs.
 func (msgs Messages) CreateFirstDoc() string { return msgs.text(textCreateFirstDoc) }
-
-// WorkspaceRoot says "文库"
-// in the language the app shows under cx.
-func WorkspaceRoot(cx *core.Scope) string { return For(cx).WorkspaceRoot() }
-
-// WorkspaceRoot is the package's WorkspaceRoot in the language of msgs.
-func (msgs Messages) WorkspaceRoot() string { return msgs.text(textWorkspaceRoot) }
 
 // FolderDocCount says "{count, plural, =0 {空文件夹} other {# 篇文档}}"
 // in the language the app shows under cx.
@@ -2198,13 +2106,6 @@ func (msgs Messages) FolderDocCount(count int) string {
 		}
 	}
 }
-
-// EmptyDocPreview says "空白文档"
-// in the language the app shows under cx.
-func EmptyDocPreview(cx *core.Scope) string { return For(cx).EmptyDocPreview() }
-
-// EmptyDocPreview is the package's EmptyDocPreview in the language of msgs.
-func (msgs Messages) EmptyDocPreview() string { return msgs.text(textEmptyDocPreview) }
 
 // EmptyDocHint says "文档为空，切换到分栏或编辑模式开始书写"
 // in the language the app shows under cx.
@@ -3179,28 +3080,6 @@ func (msgs Messages) ErrCreateFile(msg string) string {
 	}
 }
 
-// ErrRenameFile says "重命名失败：{msg}"
-// in the language the app shows under cx.
-func ErrRenameFile(cx *core.Scope, msg string) string { return For(cx).ErrRenameFile(msg) }
-
-// ErrRenameFile is the package's ErrRenameFile in the language of msgs.
-func (msgs Messages) ErrRenameFile(msg string) string {
-	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ErrRenameFile(msg))
-	}
-	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].ErrRenameFile; f != nil {
-			return f(msg)
-		}
-		switch lang {
-		case "", "zh-Hans":
-			return "重命名失败：" + msgs.arg(msg)
-		case "en":
-			return "Failed to rename: " + msg
-		}
-	}
-}
-
 // ErrMoveFile says "移动失败：{msg}"
 // in the language the app shows under cx.
 func ErrMoveFile(cx *core.Scope, msg string) string { return For(cx).ErrMoveFile(msg) }
@@ -3757,13 +3636,6 @@ func Translate(cx *core.Scope) string { return For(cx).Translate() }
 // Translate is the package's Translate in the language of msgs.
 func (msgs Messages) Translate() string { return msgs.text(textTranslate) }
 
-// TranslateExit says "返回原文"
-// in the language the app shows under cx.
-func TranslateExit(cx *core.Scope) string { return For(cx).TranslateExit() }
-
-// TranslateExit is the package's TranslateExit in the language of msgs.
-func (msgs Messages) TranslateExit() string { return msgs.text(textTranslateExit) }
-
 // TranslateBusy says "正在翻译…"
 // in the language the app shows under cx.
 func TranslateBusy(cx *core.Scope) string { return For(cx).TranslateBusy() }
@@ -3784,13 +3656,6 @@ func TranslateDone(cx *core.Scope) string { return For(cx).TranslateDone() }
 
 // TranslateDone is the package's TranslateDone in the language of msgs.
 func (msgs Messages) TranslateDone() string { return msgs.text(textTranslateDone) }
-
-// TranslateFailed says "翻译失败"
-// in the language the app shows under cx.
-func TranslateFailed(cx *core.Scope) string { return For(cx).TranslateFailed() }
-
-// TranslateFailed is the package's TranslateFailed in the language of msgs.
-func (msgs Messages) TranslateFailed() string { return msgs.text(textTranslateFailed) }
 
 // TranslateFailedBlocks says "{count} 块翻译失败"
 // in the language the app shows under cx.
@@ -3816,26 +3681,12 @@ func (msgs Messages) TranslateFailedBlocks(count string) string {
 	}
 }
 
-// TranslateRetryFailed says "重试失败块"
-// in the language the app shows under cx.
-func TranslateRetryFailed(cx *core.Scope) string { return For(cx).TranslateRetryFailed() }
-
-// TranslateRetryFailed is the package's TranslateRetryFailed in the language of msgs.
-func (msgs Messages) TranslateRetryFailed() string { return msgs.text(textTranslateRetryFailed) }
-
 // TranslateNotConfigured says "请先在设置里填写 LLM 接口，或切换到免费引擎"
 // in the language the app shows under cx.
 func TranslateNotConfigured(cx *core.Scope) string { return For(cx).TranslateNotConfigured() }
 
 // TranslateNotConfigured is the package's TranslateNotConfigured in the language of msgs.
 func (msgs Messages) TranslateNotConfigured() string { return msgs.text(textTranslateNotConfigured) }
-
-// TranslatePrivacy says "翻译会把当前文档的正文发送给所选引擎：免费模式发送到 Google，LLM 模式发送到你配置的接口。是否继续？"
-// in the language the app shows under cx.
-func TranslatePrivacy(cx *core.Scope) string { return For(cx).TranslatePrivacy() }
-
-// TranslatePrivacy is the package's TranslatePrivacy in the language of msgs.
-func (msgs Messages) TranslatePrivacy() string { return msgs.text(textTranslatePrivacy) }
 
 // TranslateEngine says "翻译引擎"
 // in the language the app shows under cx.
@@ -3925,13 +3776,6 @@ func TranslateNothing(cx *core.Scope) string { return For(cx).TranslateNothing()
 // TranslateNothing is the package's TranslateNothing in the language of msgs.
 func (msgs Messages) TranslateNothing() string { return msgs.text(textTranslateNothing) }
 
-// TranslateSettingsDesc says "用 OpenAI 兼容接口把外文文档翻译成简体中文"
-// in the language the app shows under cx.
-func TranslateSettingsDesc(cx *core.Scope) string { return For(cx).TranslateSettingsDesc() }
-
-// TranslateSettingsDesc is the package's TranslateSettingsDesc in the language of msgs.
-func (msgs Messages) TranslateSettingsDesc() string { return msgs.text(textTranslateSettingsDesc) }
-
 // TranslateBaseURL says "接口地址"
 // in the language the app shows under cx.
 func TranslateBaseURL(cx *core.Scope) string { return For(cx).TranslateBaseURL() }
@@ -4008,13 +3852,6 @@ func TranslateTest(cx *core.Scope) string { return For(cx).TranslateTest() }
 // TranslateTest is the package's TranslateTest in the language of msgs.
 func (msgs Messages) TranslateTest() string { return msgs.text(textTranslateTest) }
 
-// TranslateTesting says "正在测试…"
-// in the language the app shows under cx.
-func TranslateTesting(cx *core.Scope) string { return For(cx).TranslateTesting() }
-
-// TranslateTesting is the package's TranslateTesting in the language of msgs.
-func (msgs Messages) TranslateTesting() string { return msgs.text(textTranslateTesting) }
-
 // TranslateTestOK says "连接成功"
 // in the language the app shows under cx.
 func TranslateTestOK(cx *core.Scope) string { return For(cx).TranslateTestOK() }
@@ -4049,13 +3886,6 @@ func TranslateCacheCleared(cx *core.Scope) string { return For(cx).TranslateCach
 
 // TranslateCacheCleared is the package's TranslateCacheCleared in the language of msgs.
 func (msgs Messages) TranslateCacheCleared() string { return msgs.text(textTranslateCacheCleared) }
-
-// TranslateEnableHint says "译文只读，不会写回文件"
-// in the language the app shows under cx.
-func TranslateEnableHint(cx *core.Scope) string { return For(cx).TranslateEnableHint() }
-
-// TranslateEnableHint is the package's TranslateEnableHint in the language of msgs.
-func (msgs Messages) TranslateEnableHint() string { return msgs.text(textTranslateEnableHint) }
 
 // CopyCode says "复制代码"
 // in the language the app shows under cx.

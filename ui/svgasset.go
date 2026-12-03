@@ -55,7 +55,7 @@ func isSVGSource(src string) bool {
 // svgFor returns the parsed document for src, starting one background load on
 // first use. Until it arrives, or when it failed, the caller falls back to the
 // raster image.
-func (st *AppState) svgFor(cx *core.Scope, src string) (doc *core.SVG, signal *core.Signal[*core.SVG], failed bool) {
+func (st *AppState) svgFor(src string) (doc *core.SVG, signal *core.Signal[*core.SVG], failed bool) {
 	st.svgMu.Lock()
 	defer st.svgMu.Unlock()
 	if st.svgEntries == nil {
@@ -63,7 +63,9 @@ func (st *AppState) svgFor(cx *core.Scope, src string) (doc *core.SVG, signal *c
 	}
 	e := st.svgEntries[src]
 	if e == nil {
-		e = &svgEntry{signal: core.NewSignal(cx, (*core.SVG)(nil))}
+		// Tie the cached signal to the app scope so virtualized list rows
+		// scrolling off-screen never dispose a shared entry's signal.
+		e = &svgEntry{signal: core.NewSignal(st.CX, (*core.SVG)(nil))}
 		st.svgEntries[src] = e
 	}
 	if e.started || e.doc != nil || e.failed {

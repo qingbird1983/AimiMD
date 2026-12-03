@@ -14,7 +14,6 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/renderer/html"
 
 	"aimimd/internal/markdown"
 )
@@ -23,13 +22,14 @@ import (
 type Options struct {
 	// MaxEmbedBytes is the total picture bytes put into the file; default 10 MiB.
 	MaxEmbedBytes int64
+	// Lang sets <html lang="...">; default "zh-CN".
+	Lang string
 }
 
 const defaultMaxEmbedBytes = 10 << 20
 
 var goldmarkMarkdown = goldmark.New(
 	goldmark.WithExtensions(extension.GFM, extension.Footnote, extension.Typographer),
-	goldmark.WithRendererOptions(html.WithUnsafe()),
 )
 
 // HTML renders source to a single HTML document. docPath is the Markdown
@@ -43,7 +43,11 @@ func Render(source, docPath, title string, opts Options) ([]byte, error) {
 	if opts.MaxEmbedBytes <= 0 {
 		opts.MaxEmbedBytes = defaultMaxEmbedBytes
 	}
-	fmBlock, body, _ := splitFrontMatter(source)
+	lang := strings.TrimSpace(opts.Lang)
+	if lang == "" {
+		lang = "zh-CN"
+	}
+	fmBlock, body, _ := markdown.SplitFrontmatter(source)
 	var rendered bytes.Buffer
 	if err := goldmarkMarkdown.Convert([]byte(body), &rendered); err != nil {
 		return nil, err
@@ -54,7 +58,9 @@ func Render(source, docPath, title string, opts Options) ([]byte, error) {
 	}
 
 	var out bytes.Buffer
-	out.WriteString("<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n")
+	out.WriteString("<!doctype html>\n<html lang=\"")
+	out.WriteString(stdhtml.EscapeString(lang))
+	out.WriteString("\">\n<head>\n<meta charset=\"utf-8\">\n")
 	out.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	out.WriteString("<title>")
 	out.WriteString(stdhtml.EscapeString(title))
@@ -65,27 +71,6 @@ func Render(source, docPath, title string, opts Options) ([]byte, error) {
 	out.WriteString(images)
 	out.WriteString("\n</main>\n</body>\n</html>\n")
 	return out.Bytes(), nil
-}
-
-// splitFrontMatter returns the YAML header (with its fences), the body after
-// it, and whether the document opens with one.
-func splitFrontMatter(source string) (block, body string, ok bool) {
-	if !strings.HasPrefix(source, "---\n") && !strings.HasPrefix(source, "---\r\n") {
-		return "", source, false
-	}
-	rest := source[strings.IndexByte(source, '\n')+1:]
-	offset := len(source) - len(rest)
-	for {
-		line, after, has := strings.Cut(rest, "\n")
-		if !has {
-			return "", source, false
-		}
-		offset += len(line) + 1
-		if t := strings.TrimSpace(line); t == "---" || t == "..." {
-			return source[:offset], after, true
-		}
-		rest = after
-	}
 }
 
 // frontmatterHTML draws the YAML header as the reading page's two-column table.
@@ -154,23 +139,52 @@ func dataURI(docPath, src string, budget int64) (string, int64, bool) {
 	if err != nil {
 		rel = u.Path
 	}
-	path := filepath.FromSlash(rel)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(filepath.Dir(docPath), path)
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() || info.Size() > budget {
+	if strings.TrimSpace(docPath) == "" {
 		return "", 0, false
 	}
-	mime := imageMIME(path)
-	if mime == "" {
-		return "", 0, false
-	}
-	data, err := os.ReadFile(path)
+	baseDir, err := filepath.Abs(filepath.Dir(docPath))
 	if err != nil {
 		return "", 0, false
 	}
-	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), info.Size(), true
+	path := filepath.FromSlash(rel)
+	if filepath.IsAbs(path) {
+		return "", 0, false
+	}
+	target, err := filepath.Abs(filepath.Join(baseDir, path))
+	if err != nil || !pathWithinDir(target, baseDir) {
+		return "", 0, false
+	}
+	if realBase, err := filepath.EvalSymlinks(baseDir); err == nil {
+		realTarget, err := filepath.EvalSymlinks(target)
+		if err != nil || !pathWithinDir(realTarget, realBase) {
+			return "", 0, false
+		}
+		target = realTarget
+	}
+	info, err := os.Stat(target)
+	if err != nil || info.IsDir() || info.Size() > budget {
+		return "", 0, false
+	}
+	mime := imageMIME(target)
+	if mime == "" {
+		return "", 0, false
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || int64(len(data)) > budget {
+		return "", 0, false
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), int64(len(data)), true
+}
+
+func pathWithinDir(target, dir string) bool {
+	rel, err := filepath.Rel(dir, target)
+	if err != nil || rel == "." || rel == ".." {
+		return false
+	}
+	if filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return true
 }
 
 func imageMIME(path string) string {

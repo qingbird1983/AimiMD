@@ -30,58 +30,56 @@ func TranslatePane(cx *core.Scope, st *AppState) core.Node {
 func translateProgress(cx *core.Scope, st *AppState) core.Node {
 	colors := nsui.ColorsOf(cx)
 
-	return core.Show{
-		When: func() bool {
-			if !st.TranslateMode.Get() {
-				return false
-			}
-			return st.TranslateBusy.Get() || len(st.TranslateFailures.Get()) > 0
-		},
-		Then: func(cx *core.Scope) core.Node {
-			if n := len(st.TranslateFailures.Get()); n > 0 {
-				return base.Button{
-					TestID:  "translate-progress-retry",
-					OnPress: func(core.PressEvent) { st.RetryFailed() },
-					Style: core.Style{
-						Height:         core.Pt(24),
-						Padding:        core.Symmetric(0, 8),
-						CornerRadius:   6,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-					},
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Background:   core.Color(0),
-							Hover:        &core.Style{Background: nsui.Alpha(colors.Text(), 0.06)},
-							Active:       &core.Style{Background: nsui.Alpha(colors.Text(), 0.12)},
-							FocusVisible: focusRing(cx),
-						}
-					},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: func() string {
-								return locales.TranslateFailedBlocks(cx, fmt.Sprintf("%d", n))
-							},
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 11, Color: colors.Warn()}
-							},
-						},
-					},
-				}
-			}
-			return core.Text{
-				TestID: "translate-progress",
-				ContentFunc: func() string {
-					return fmt.Sprintf("%d/%d", st.TranslateDone.Get(), st.TranslateTotal.Get())
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		if !st.TranslateMode.Get() {
+			return nil
+		}
+		if n := len(st.TranslateFailures.Get()); n > 0 {
+			return base.Button{
+				TestID:  "translate-progress-retry",
+				OnPress: func(core.PressEvent) { st.RetryFailed() },
+				Style: core.Style{
+					Height:         core.Pt(24),
+					Padding:        core.Symmetric(0, 8),
+					CornerRadius:   6,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:    11,
-						Color:       colors.Muted(),
-						FontVariant: core.FontTabularNums,
+						Background:   core.Color(0),
+						Hover:        &core.Style{Background: nsui.Alpha(colors.Text(), 0.06)},
+						Active:       &core.Style{Background: nsui.Alpha(colors.Text(), 0.12)},
+						FocusVisible: focusRing(cx),
 					}
 				},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string {
+							return locales.TranslateFailedBlocks(cx, fmt.Sprintf("%d", len(st.TranslateFailures.Get())))
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 11, Color: colors.Warn()}
+						},
+					},
+				},
 			}
-		},
-	}
+		}
+		if !st.TranslateBusy.Get() {
+			return nil
+		}
+		return core.Text{
+			TestID: "translate-progress",
+			ContentFunc: func() string {
+				return fmt.Sprintf("%d/%d", st.TranslateDone.Get(), st.TranslateTotal.Get())
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					FontSize:    11,
+					Color:       colors.Muted(),
+					FontVariant: core.FontTabularNums,
+				}
+			},
+		}
+	})
 }

@@ -103,36 +103,46 @@ func (st *AppState) ExportHTML() {
 	if doc == nil || doc.Path == "" {
 		return
 	}
-	tr := locales.For(st.CX)
-	title := strings.TrimSuffix(filepath.Base(doc.Path), filepath.Ext(doc.Path))
-	data, err := export.HTML(doc.Text, doc.Path, title)
-	if err != nil {
-		st.ShowError(tr.ErrSaveFile(err.Error()))
-		return
+	source := doc.Text
+	docPath := doc.Path
+	title := strings.TrimSuffix(filepath.Base(docPath), filepath.Ext(docPath))
+	lang := "zh-CN"
+	if st.Settings.GetUntracked().Language == "en" {
+		lang = "en"
 	}
-	st.CX.SaveFile(core.SaveOptions{
-		Name:  title + ".html",
-		MIME:  "text/html",
-		Start: filepath.Dir(doc.Path),
-		Data:  data,
-	}, func(saved bool, path string, err error) {
-		if err != nil {
-			st.ShowError(tr.ErrSaveFile(err.Error()))
-			return
-		}
-		if !saved || path == "" {
-			return
-		}
-		toast := nsui.ToastContent{
-			Type:        nsui.ToastSuccess,
-			Title:       tr.ExportedHTML(),
-			Description: path,
-			Duration:    5 * time.Second,
-		}
-		if desktop.IsAvailable(st.CX) {
-			toast.Action = tr.RevealInExplorer()
-			toast.OnAction = func() { desktop.RevealFile(st.CX, path, nil) }
-		}
-		st.Toaster.Show(toast)
-	})
+	go func() {
+		data, err := export.Render(source, docPath, title, export.Options{Lang: lang})
+		st.CX.Post(func() {
+			tr := locales.For(st.CX)
+			if err != nil {
+				st.ShowError(tr.ErrSaveFile(err.Error()))
+				return
+			}
+			st.CX.SaveFile(core.SaveOptions{
+				Name:  title + ".html",
+				MIME:  "text/html",
+				Start: filepath.Dir(docPath),
+				Data:  data,
+			}, func(saved bool, path string, err error) {
+				if err != nil {
+					st.ShowError(tr.ErrSaveFile(err.Error()))
+					return
+				}
+				if !saved || path == "" {
+					return
+				}
+				toast := nsui.ToastContent{
+					Type:        nsui.ToastSuccess,
+					Title:       tr.ExportedHTML(),
+					Description: path,
+					Duration:    5 * time.Second,
+				}
+				if desktop.IsAvailable(st.CX) {
+					toast.Action = tr.RevealInExplorer()
+					toast.OnAction = func() { desktop.RevealFile(st.CX, path, nil) }
+				}
+				st.Toaster.Show(toast)
+			})
+		})
+	}()
 }

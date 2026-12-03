@@ -4,17 +4,11 @@
 package translate
 
 import (
-	"context"
 	"strings"
 	"unicode/utf8"
 
 	"aimimd/internal/markdown"
 )
-
-// Translator is one translation engine: the free endpoint or an LLM.
-type Translator interface {
-	Translate(ctx context.Context, title, section, source string) (string, error)
-}
 
 // LanguageChinese is the target language of this release.
 const LanguageChinese = "zh-Hans"

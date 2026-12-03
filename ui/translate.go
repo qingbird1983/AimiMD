@@ -46,15 +46,15 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func (st *AppState) translateEngine() string {
-	if st.Settings.Get().TranslateEngine == translate.EngineLLM {
+func translateEngineOf(s session.Settings) string {
+	if s.TranslateEngine == translate.EngineLLM {
 		return translate.EngineLLM
 	}
 	return translate.EngineFree
 }
 
-func (st *AppState) freeProvider() translate.FreeProvider {
-	switch st.Settings.Get().TranslateFreeProvider {
+func freeProviderOf(s session.Settings) translate.FreeProvider {
+	switch s.TranslateFreeProvider {
 	case "microsoft":
 		return translate.FreeMicrosoft
 	case "yandex":
@@ -64,6 +64,22 @@ func (st *AppState) freeProvider() translate.FreeProvider {
 	default:
 		return translate.FreeGoogle
 	}
+}
+
+func (st *AppState) translateEngine() string {
+	return translateEngineOf(st.Settings.Get())
+}
+
+func (st *AppState) freeProvider() translate.FreeProvider {
+	return freeProviderOf(st.Settings.Get())
+}
+
+func (st *AppState) translateEngineUntracked() string {
+	return translateEngineOf(st.Settings.GetUntracked())
+}
+
+func (st *AppState) freeProviderUntracked() translate.FreeProvider {
+	return freeProviderOf(st.Settings.GetUntracked())
 }
 
 func (st *AppState) translationCache(engine string, provider translate.FreeProvider, cfg translate.Config) translate.Cache {
@@ -91,7 +107,7 @@ func (st *AppState) RequestTranslate() {
 	if st.Doc.GetUntracked() == nil {
 		return
 	}
-	if st.translateEngine() == translate.EngineLLM && !st.translateConfig().Configured() {
+	if st.translateEngineUntracked() == translate.EngineLLM && !st.translateConfig().Configured() {
 		st.ShowError(locales.TranslateNotConfigured(st.CX))
 		st.SettingsTab.Set("translation")
 		st.OpenSettings()
@@ -108,8 +124,8 @@ func (st *AppState) StartTranslate() {
 	if doc == nil || len(idx.Blocks) == 0 {
 		return
 	}
-	engine := st.translateEngine()
-	provider := st.freeProvider()
+	engine := st.translateEngineUntracked()
+	provider := st.freeProviderUntracked()
 	cfg := st.translateConfig()
 	if engine == translate.EngineLLM && !cfg.Configured() {
 		st.ShowError(locales.TranslateNotConfigured(st.CX))
@@ -334,8 +350,8 @@ func (st *AppState) RetryFailed() {
 	if len(pending) == 0 {
 		return
 	}
-	engine := st.translateEngine()
-	provider := st.freeProvider()
+	engine := st.translateEngineUntracked()
+	provider := st.freeProviderUntracked()
 	cfg := st.translateConfig()
 	if engine == translate.EngineLLM && !cfg.Configured() {
 		return
@@ -401,13 +417,14 @@ func (st *AppState) discardTranslation() {
 
 // ClearTranslationCache drops every cached translation and reports how many.
 func (st *AppState) ClearTranslationCache() {
-	dropped := st.translationCache(st.translateEngine(), st.freeProvider(), st.translateConfig()).Clear()
+	dropped := st.translationCache(st.translateEngineUntracked(), st.freeProviderUntracked(), st.translateConfig()).Clear()
 	st.Toaster.Show(infoToast(locales.TranslateCacheCleared(st.CX) + " (" + strconv.Itoa(dropped) + ")"))
 }
 
 // TestTranslateConnection sends a short sample through the configured endpoint.
 func (st *AppState) TestTranslateConnection() {
-	engine := st.translateEngine()
+	engine := st.translateEngineUntracked()
+	provider := st.freeProviderUntracked()
 	cfg := st.translateConfig()
 	if engine == translate.EngineLLM && !cfg.Configured() {
 		st.ShowError(locales.TranslateNotConfigured(st.CX))
@@ -418,7 +435,7 @@ func (st *AppState) TestTranslateConnection() {
 		defer cancel()
 		var err error
 		if engine == translate.EngineFree {
-			_, err = translate.NewFreeClient(st.freeProvider()).Translate(ctx, "", "", "Hello")
+			_, err = translate.NewFreeClient(provider).Translate(ctx, "", "", "Hello")
 		} else {
 			_, err = translate.NewClient(cfg).Translate(ctx, "", "", "Hello")
 		}

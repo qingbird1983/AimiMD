@@ -24,9 +24,6 @@ const (
 	FreeICiba     FreeProvider = "iciba"
 )
 
-// FreeProviders is every supported free source, in the order Settings shows.
-var FreeProviders = []FreeProvider{FreeGoogle, FreeMicrosoft, FreeYandex, FreeICiba}
-
 const (
 	freeGoogleEndpoint = "https://translate.googleapis.com/translate_a/single"
 	freeUserAgent      = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +

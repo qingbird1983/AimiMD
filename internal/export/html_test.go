@@ -60,3 +60,45 @@ func TestHTMLLeavesRemoteAndOversizedImages(t *testing.T) {
 		t.Error("oversized local image was embedded")
 	}
 }
+
+func TestHTMLStripsRawScriptAndBlocksPathTraversal(t *testing.T) {
+	outer := t.TempDir()
+	docDir := filepath.Join(outer, "notes")
+	if err := os.MkdirAll(docDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outer, "secret.png"), []byte("secret-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	source := "---\ntitle: Safe\n---\n\n" +
+		"<script>alert(1)</script>\n\n" +
+		"![leak](../secret.png)\n\n" +
+		"![abs](" + filepath.ToSlash(filepath.Join(outer, "secret.png")) + ")\n"
+
+	out, err := Render(source, filepath.Join(docDir, "doc.md"), "Safe", Options{Lang: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(out)
+	if !strings.Contains(page, `<html lang="en">`) {
+		t.Error("custom lang was not applied")
+	}
+	if strings.Contains(page, "<script>") {
+		t.Error("raw script tag was not omitted")
+	}
+	if strings.Contains(page, "data:image/png;base64,") {
+		t.Error("image outside document directory was embedded")
+	}
+}
+
+func TestHTMLFrontmatterWithoutTrailingNewline(t *testing.T) {
+	dir := t.TempDir()
+	out, err := HTML("---\ntitle: OnlyMeta\n---", filepath.Join(dir, "doc.md"), "Doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(out)
+	if !strings.Contains(page, `<table class="frontmatter">`) || !strings.Contains(page, "OnlyMeta") {
+		t.Errorf("frontmatter without trailing newline not rendered: %s", page)
+	}
+}

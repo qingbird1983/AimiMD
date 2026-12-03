@@ -305,94 +305,6 @@ func (idx Index) ActiveHeadingForBlock(blockIdx int) int {
 	return pos
 }
 
-// CardSnippet extracts a clean short preview for library document cards.
-func CardSnippet(src string, maxLines int, maxChars int) string {
-	if maxLines <= 0 {
-		maxLines = 4
-	}
-	if maxChars <= 0 {
-		maxChars = 180
-	}
-	norm := normalizeNewlines(src)
-	lines := strings.Split(norm, "\n")
-
-	// Skip YAML frontmatter when present at the very top of the file.
-	start := 0
-	if len(lines) > 0 && strings.TrimSpace(lines[0]) == "---" {
-		for i := 1; i < len(lines); i++ {
-			t := strings.TrimSpace(lines[i])
-			if t == "---" || t == "..." {
-				start = i + 1
-				break
-			}
-		}
-	}
-
-	var out []string
-	totalChars := 0
-	inFence := false
-	for i := start; i < len(lines) && len(out) < maxLines; i++ {
-		trimmed := strings.TrimSpace(lines[i])
-		if isFenceStart(trimmed) {
-			inFence = !inFence
-			continue
-		}
-		if trimmed == "" || isRule(trimmed) {
-			continue
-		}
-		clean := trimmed
-		if !inFence {
-			clean = stripMarkdownPrefix(clean)
-		}
-		clean = strings.TrimSpace(clean)
-		if clean == "" {
-			continue
-		}
-		runes := []rune(clean)
-		rem := maxChars - totalChars
-		if rem <= 0 {
-			break
-		}
-		if len(runes) > rem {
-			if rem > 1 {
-				clean = string(runes[:rem-1]) + "…"
-			} else {
-				clean = "…"
-			}
-			out = append(out, clean)
-			break
-		}
-		out = append(out, clean)
-		totalChars += len(runes)
-	}
-	return strings.Join(out, "\n")
-}
-
-func stripMarkdownPrefix(s string) string {
-	// Leading heading markers.
-	if strings.HasPrefix(s, "#") {
-		s = strings.TrimLeft(s, "#")
-		s = strings.TrimSpace(s)
-	}
-	// Leading blockquote markers.
-	for strings.HasPrefix(s, ">") {
-		s = strings.TrimSpace(strings.TrimPrefix(s, ">"))
-	}
-	// Checkbox task list prefix.
-	for _, prefix := range []string{"- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "* [X] "} {
-		if strings.HasPrefix(s, prefix) {
-			s = strings.TrimPrefix(s, prefix)
-			break
-		}
-	}
-	// Simple emphasis markers.
-	s = strings.ReplaceAll(s, "**", "")
-	s = strings.ReplaceAll(s, "__", "")
-	s = strings.ReplaceAll(s, "~~", "")
-	s = strings.ReplaceAll(s, "`", "")
-	return s
-}
-
 type parsedItem struct {
 	first int
 	kind  BlockKind
@@ -592,6 +504,23 @@ func isCJK(r rune) bool {
 		unicode.Is(unicode.Hiragana, r) ||
 		unicode.Is(unicode.Katakana, r) ||
 		unicode.Is(unicode.Hangul, r)
+}
+
+// SplitFrontmatter splits a leading YAML front matter block (including its
+// fences) from the body after it, using the same rules as Parse so reading and
+// HTML export agree even when the closing fence has no trailing newline.
+func SplitFrontmatter(src string) (block, body string, ok bool) {
+	norm := normalizeNewlines(src)
+	lines := strings.Split(norm, "\n")
+	end, has := frontmatterEnd(lines)
+	if !has {
+		return "", src, false
+	}
+	block = strings.Join(lines[:end+1], "\n")
+	if end+1 < len(lines) {
+		body = strings.Join(lines[end+1:], "\n")
+	}
+	return block, body, true
 }
 
 // frontmatterEnd returns the 0-based index of the closing "---" or "..."
@@ -823,11 +752,6 @@ type FrontmatterField struct {
 
 // FrontmatterMeta is the part of YAML front matter the reading card shows.
 type FrontmatterMeta struct {
-	Title  string
-	Author string
-	Date   string
-	Tags   string
-	Extra  []KeyValue
 	// Fields keeps every top-level entry in the order the document wrote
 	// them, which the reading card shows as a table.
 	Fields []FrontmatterField
@@ -874,24 +798,6 @@ func ParseFrontmatter(src string) FrontmatterMeta {
 		}
 		last = len(m.Fields)
 		m.Fields = append(m.Fields, FrontmatterField{Key: key, Value: val})
-		if block {
-			continue
-		}
-		lower := strings.ToLower(key)
-		switch lower {
-		case "title":
-			m.Title = val
-		case "author":
-			m.Author = val
-		case "date":
-			m.Date = val
-		case "tags":
-			m.Tags = strings.TrimSpace(strings.Trim(strings.TrimSuffix(strings.TrimPrefix(val, "["), "]"), `"'`))
-		default:
-			if key != "" && val != "" {
-				m.Extra = append(m.Extra, KeyValue{Key: key, Value: val})
-			}
-		}
 	}
 	return m
 }

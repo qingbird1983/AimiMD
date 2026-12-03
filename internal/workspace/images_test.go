@@ -27,13 +27,23 @@ func TestImportImagesCopiesIntoAssets(t *testing.T) {
 		t.Fatalf("assets file = %q, %v", data, err)
 	}
 
-	// A second import keeps both pictures.
+	// A second import from outside assets keeps both pictures.
 	again, err := ImportImages(doc, []string{src})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if again[0] != "assets/shot 2.png" {
 		t.Fatalf("second import = %v", again[0])
+	}
+
+	// Re-importing a file that already lives in assets reuses it without duplicating.
+	existing := filepath.Join(dir, "assets", "shot.png")
+	reused, err := ImportImages(doc, []string{existing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reused) != 1 || reused[0] != "assets/shot.png" {
+		t.Fatalf("reused = %v", reused)
 	}
 }
 

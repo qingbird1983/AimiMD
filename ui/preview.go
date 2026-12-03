@@ -264,13 +264,13 @@ func previewPane(cx *core.Scope, st *AppState,
 				},
 				EstimatedSize: 56,
 				Empty:         emptyView,
-				Header: func() core.Node {
-					list := blocksOf()
+				Header: core.Dynamic(func(cx *core.Scope) core.Node {
+					list := blocks.Get()
 					if len(list) > 0 && list[0].Kind == markdown.KindFrontmatter {
 						return st.frontmatterBlock(cx, list[0])
 					}
 					return core.View{Style: core.Style{Height: core.Pt(20), FlexShrink: core.Shrink(0)}}
-				}(),
+				}),
 				Footer: core.View{
 					Style: core.Style{Height: core.Pt(32), FlexShrink: core.Shrink(0)},
 				},
@@ -591,7 +591,7 @@ func footnoteSource(title string, notes []markdown.Footnote) string {
 func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
 	src := st.resolveAsset(im.Src)
 	if isSVGSource(src) {
-		doc, signal, failed := st.svgFor(cx, src)
+		doc, signal, failed := st.svgFor(src)
 		if doc != nil {
 			return st.svgImage(doc, im, src)
 		}
@@ -714,7 +714,7 @@ func fitTableImages(src string, pageWidth int) string {
 	}
 	return tableImagePattern.ReplaceAllStringFunc(src, func(m string) string {
 		parts := tableImagePattern.FindStringSubmatch(m)
-		out := `<img src="` + parts[2] + `" alt="` + htmlAttr(parts[1]) + `" width="` + strconv.Itoa(width) + `"`
+		out := `<img src="` + htmlAttr(parts[2]) + `" alt="` + htmlAttr(parts[1]) + `" width="` + strconv.Itoa(width) + `"`
 		if parts[3] != "" {
 			out += ` title="` + htmlAttr(parts[3]) + `"`
 		}
