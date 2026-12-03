@@ -5,6 +5,15 @@ All notable changes to AimiMD will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-03
+
+### Fixed
+- **SVG badges keep their labels**: badges and other SVG pictures draw through the platform SVG view, so text that the image rasterizer drops (`release`, `v0.4.1`, `License`, `Go`) is readable; the document gains the labels and the badge row reads on one line.
+- **Screenshot tables fit the page**: pictures inside a table are scaled to their column instead of widening the table past the reading column.
+- **Table and rule styling**: tables draw their frame, header background, row separators and cell padding, and thematic breaks render a visible line again.
+- **Title bar drag**: the toast layer no longer sits across the top of the window, so the whole 48pt title bar drags and double-clicks to maximize; toasts now appear at the bottom.
+- **Front matter**: YAML headers render as a two-column table in document order, with field names in a quiet left column and nested keys such as `metadata` kept under their section instead of scattered into the card.
+
 ## [0.4.1] - 2026-12-03
 
 ### Added

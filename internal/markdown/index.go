@@ -812,6 +812,15 @@ type KeyValue struct {
 	Value string
 }
 
+// FrontmatterField is one top-level front matter entry in source order. A
+// section such as "metadata:" has an empty Value and its nested keys in
+// Children.
+type FrontmatterField struct {
+	Key      string
+	Value    string
+	Children []KeyValue
+}
+
 // FrontmatterMeta is the part of YAML front matter the reading card shows.
 type FrontmatterMeta struct {
 	Title  string
@@ -819,24 +828,57 @@ type FrontmatterMeta struct {
 	Date   string
 	Tags   string
 	Extra  []KeyValue
+	// Fields keeps every top-level entry in the order the document wrote
+	// them, which the reading card shows as a table.
+	Fields []FrontmatterField
 }
 
 // ParseFrontmatter reads the simple "key: value" lines of a front matter
-// block; nested YAML is left out rather than guessed at.
+// block, keeping the document's order and one level of nested keys such as
+// "metadata:" -> "author: ...". Deeper nesting and flow mappings are left
+// out rather than guessed at.
 func ParseFrontmatter(src string) FrontmatterMeta {
 	var m FrontmatterMeta
+	last := -1
+	block := false
 	for _, line := range strings.Split(src, "\n") {
-		t := strings.TrimSpace(line)
-		if t == "" || t == "---" || t == "..." {
+		raw := strings.TrimRight(line, " \t\r")
+		t := strings.TrimSpace(raw)
+		if t == "" || strings.HasPrefix(t, "#") || t == "---" || t == "..." {
+			continue
+		}
+		nested := strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t")
+		if nested && last >= 0 && block {
+			// YAML's block scalar: every indented line belongs to the value.
+			m.Fields[last].Value = joinFrontmatterValue(m.Fields[last].Value, t)
 			continue
 		}
 		key, val, ok := strings.Cut(t, ":")
 		if !ok {
+			// A long value's continuation line.
+			if nested && last >= 0 {
+				m.Fields[last].Value = joinFrontmatterValue(m.Fields[last].Value, t)
+			}
 			continue
 		}
-		key = strings.ToLower(strings.TrimSpace(key))
+		key = strings.TrimSpace(key)
 		val = strings.Trim(strings.TrimSpace(val), `"'`)
-		switch key {
+		if nested && last >= 0 {
+			m.Fields[last].Children = append(m.Fields[last].Children, KeyValue{Key: key, Value: val})
+			continue
+		}
+		// YAML's block scalar indicator says the value follows on indented lines.
+		block = val == ">" || val == "|" || val == ">-" || val == "|-" || val == ">+" || val == "|+"
+		if block {
+			val = ""
+		}
+		last = len(m.Fields)
+		m.Fields = append(m.Fields, FrontmatterField{Key: key, Value: val})
+		if block {
+			continue
+		}
+		lower := strings.ToLower(key)
+		switch lower {
 		case "title":
 			m.Title = val
 		case "author":
@@ -852,6 +894,14 @@ func ParseFrontmatter(src string) FrontmatterMeta {
 		}
 	}
 	return m
+}
+
+// joinFrontmatterValue adds one continuation line to a folded value.
+func joinFrontmatterValue(value, line string) string {
+	if value == "" {
+		return line
+	}
+	return value + " " + line
 }
 
 // Slug is the heading anchor form used by Markdown renderers: lowercase,

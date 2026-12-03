@@ -111,6 +111,8 @@ type AppState struct {
 	// Reading extras: the image lightbox and the page's link history.
 	ImageViewer *core.Signal[imageViewer]
 	imageSizes  sync.Map // resolved absolute image source -> natural size
+	svgMu       sync.Mutex
+	svgEntries  map[string]*svgEntry // resolved SVG source -> load state
 	viewerDrag  bool
 	viewerLast  core.Point
 	navHistory  []navPoint
@@ -2208,6 +2210,9 @@ func (st *AppState) clearPreviewCaches() {
 	st.thumbInFlight.Clear()
 	atomic.StoreInt64(&st.thumbCount, 0)
 	st.imageSizes.Clear()
+	st.svgMu.Lock()
+	st.svgEntries = nil
+	st.svgMu.Unlock()
 }
 
 // CopyMarkdown copies the active document's Markdown text to the system clipboard.

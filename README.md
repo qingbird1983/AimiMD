@@ -55,8 +55,8 @@ AimiMD is a fast, distraction-free desktop Markdown reader and editor built with
 
 Download from the [Releases](https://github.com/qingbird1983/AimiMD/releases) page:
 
-- **Installer**: `aimimd-0.4.1-windows-x64-setup.exe` (recommended)
-- **Portable Archive**: `aimimd-0.4.1-windows-x64-portable.zip` (unzip and run `AimiMD.exe`)
+- **Installer**: `aimimd-0.4.2-windows-x64-setup.exe` (recommended)
+- **Portable Archive**: `aimimd-0.4.2-windows-x64-portable.zip` (unzip and run `AimiMD.exe`)
 
 ### Option 2: PowerShell One-Liner
 

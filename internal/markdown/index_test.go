@@ -8,30 +8,30 @@ import (
 
 func TestParseBlocksAndOutline(t *testing.T) {
 	src := strings.Join([]string{
-		"# 第一章 **总览**",          // 0
-		"",                         // 1
-		"一段正文，包含 `代码` 和中文。",        // 2
-		"",                         // 3
-		"## 第二节",                   // 4
-		"- 项目一",                    // 5
-		"- [x] 已完成",                // 6
-		"",                         // 7
-		"```go",                    // 8
-		"fmt.Println(\"hello\")",   // 9
-		"```",                      // 10
-		"",                         // 11
-		"| 列A | 列B |",             // 12
-		"| --- | --- |",            // 13
-		"| 1 | 2 |",                // 14
-		"",                         // 15
-		"> 引用文本",                   // 16
-		"",                         // 17
-		"---",                      // 18
-		"",                         // 19
-		"~~~",                      // 20
-		"~~~",                      // 21
-		"",                         // 22
-		"末尾段落。",                    // 23
+		"# 第一章 **总览**", // 0
+		"",             // 1
+		"一段正文，包含 `代码` 和中文。", // 2
+		"",                       // 3
+		"## 第二节",                 // 4
+		"- 项目一",                  // 5
+		"- [x] 已完成",              // 6
+		"",                       // 7
+		"```go",                  // 8
+		"fmt.Println(\"hello\")", // 9
+		"```",                    // 10
+		"",                       // 11
+		"| 列A | 列B |",            // 12
+		"| --- | --- |",          // 13
+		"| 1 | 2 |",              // 14
+		"",                       // 15
+		"> 引用文本",                 // 16
+		"",                       // 17
+		"---",                    // 18
+		"",                       // 19
+		"~~~",                    // 20
+		"~~~",                    // 21
+		"",                       // 22
+		"末尾段落。",                  // 23
 	}, "\n") + "\n"
 
 	idx := Parse(src)
@@ -171,17 +171,17 @@ func TestParseFrontmatter(t *testing.T) {
 
 func TestParseFootnotes(t *testing.T) {
 	src := strings.Join([]string{
-		"# 文档",                    // 0
-		"",                        // 1
-		"```md",                   // 2
-		"代码里的 [^c] 不算引用。",        // 3
-		"```",                     // 4
-		"",                        // 5
+		"# 文档",            // 0
+		"",                // 1
+		"```md",           // 2
+		"代码里的 [^c] 不算引用。", // 3
+		"```",             // 4
+		"",                // 5
 		"正文引用 B[^b] 和 A[^a]，再引 B[^b]。", // 6
-		"",                        // 7
-		"[^a]: 定义 A",              // 8
-		"[^b]: 定义 B",              // 9
-		"[^unused]: 未引用定义",         // 10
+		"",                 // 7
+		"[^a]: 定义 A",       // 8
+		"[^b]: 定义 B",       // 9
+		"[^unused]: 未引用定义", // 10
 	}, "\n")
 
 	idx := Parse(src)
@@ -247,5 +247,42 @@ func TestParseFrontmatterMeta(t *testing.T) {
 	}
 	if len(m.Extra) != 1 || m.Extra[0].Key != "description" {
 		t.Errorf("extra = %+v", m.Extra)
+	}
+}
+
+func TestParseFrontmatterFieldsKeepOrderAndNesting(t *testing.T) {
+	src := "---\nname: unslop\ndescription: Turns UI into a designed interface.\nlicense: CC-BY-4.0\nmetadata:\n  author: Damir Sokolovsky\n  x: https://x.com/heydamir\n  site: https://heydamir.design/unslop\n---"
+	m := ParseFrontmatter(src)
+	if len(m.Fields) != 4 {
+		t.Fatalf("fields = %+v", m.Fields)
+	}
+	wantKeys := []string{"name", "description", "license", "metadata"}
+	for i, key := range wantKeys {
+		if m.Fields[i].Key != key {
+			t.Errorf("field %d key = %q, want %q", i, m.Fields[i].Key, key)
+		}
+	}
+	if m.Fields[3].Value != "" || len(m.Fields[3].Children) != 3 {
+		t.Errorf("metadata = %+v", m.Fields[3])
+	}
+	if got := m.Fields[3].Children[0]; got.Key != "author" || got.Value != "Damir Sokolovsky" {
+		t.Errorf("metadata.author = %+v", got)
+	}
+	if m.Author != "" {
+		t.Errorf("nested author leaked into Author = %q", m.Author)
+	}
+}
+
+func TestParseFrontmatterBlockScalar(t *testing.T) {
+	src := "---\ndescription: >\n  first line\n  second: line\nname: x\n---"
+	m := ParseFrontmatter(src)
+	if len(m.Fields) != 2 || m.Fields[0].Key != "description" {
+		t.Fatalf("fields = %+v", m.Fields)
+	}
+	if m.Fields[0].Value != "first line second: line" {
+		t.Errorf("description = %q", m.Fields[0].Value)
+	}
+	if m.Fields[1].Key != "name" || m.Fields[1].Value != "x" {
+		t.Errorf("name = %+v", m.Fields[1])
 	}
 }

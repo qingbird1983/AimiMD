@@ -40,6 +40,11 @@ func (st *AppState) OpenImage(src, alt string) {
 		return
 	}
 	v := imageViewer{Open: true, Src: src, Alt: alt}
+	if doc := st.svgDoc(src); doc != nil {
+		if w, h := doc.Size(); w > 0 && h > 0 {
+			v.Natural = core.Size{Width: core.Points(w), Height: core.Points(h)}
+		}
+	}
 	if n, ok := st.imageSizes.Load(src); ok {
 		if size, ok := n.(core.Size); ok && size.Width > 0 && size.Height > 0 {
 			v.Natural = size
@@ -133,7 +138,39 @@ func ImageViewerOverlay(cx *core.Scope, st *AppState) core.Node {
 				caption = filepath.Base(src)
 			}
 			var image core.Node = core.View{}
-			if v.Natural.Width > 0 && v.Natural.Height > 0 {
+			toggleZoom := func(core.PressEvent) {
+				st.updateViewer(func(v imageViewer) imageViewer {
+					if math.Abs(v.Scale-v.Fit) < 0.001 {
+						v.Scale = 1
+					} else {
+						v.Scale = v.Fit
+					}
+					v.X, v.Y = 0, 0
+					return v
+				})
+			}
+			style := core.Style{
+				Width:        core.Pt(core.Points(float32(float64(v.Natural.Width) * v.Scale))),
+				Height:       core.Pt(core.Points(float32(float64(v.Natural.Height) * v.Scale))),
+				CornerRadius: 2,
+				Transform: core.Transform{
+					TranslateX: core.Points(v.X),
+					TranslateY: core.Points(v.Y),
+				},
+			}
+			if doc := st.svgDoc(src); doc != nil {
+				image = core.SVGView{
+					TestID: "image-viewer-image",
+					SVG:    doc,
+					Label:  caption,
+					OnPress: func(e core.PressEvent) {
+						if e.Clicks >= 2 {
+							toggleZoom(e)
+						}
+					},
+					Style: style,
+				}
+			} else if v.Natural.Width > 0 && v.Natural.Height > 0 {
 				image = core.Image{
 					TestID: "image-viewer-image",
 					Source: core.Src(src),
@@ -149,28 +186,11 @@ func ImageViewerOverlay(cx *core.Scope, st *AppState) core.Node {
 						})
 					},
 					OnPress: func(e core.PressEvent) {
-						if e.Clicks < 2 {
-							return
+						if e.Clicks >= 2 {
+							toggleZoom(e)
 						}
-						st.updateViewer(func(v imageViewer) imageViewer {
-							if math.Abs(v.Scale-v.Fit) < 0.001 {
-								v.Scale = 1
-							} else {
-								v.Scale = v.Fit
-							}
-							v.X, v.Y = 0, 0
-							return v
-						})
 					},
-					Style: core.Style{
-						Width:        core.Pt(core.Points(float32(float64(v.Natural.Width) * v.Scale))),
-						Height:       core.Pt(core.Points(float32(float64(v.Natural.Height) * v.Scale))),
-						CornerRadius: 2,
-						Transform: core.Transform{
-							TranslateX: core.Points(v.X),
-							TranslateY: core.Points(v.Y),
-						},
-					},
+					Style: style,
 				}
 			}
 			return core.View{

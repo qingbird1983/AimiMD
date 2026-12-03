@@ -69,7 +69,9 @@ func Shell(cx *core.Scope, st *AppState) core.Node {
 			conflictDialog(cx, st),
 			docInfoDialog(cx, st),
 			shortcutsDialog(cx, st),
-			nsui.Toasts{Toaster: st.Toaster, Placement: nsui.ToastTop, TestID: "app-toasts"},
+			// The toast overlay spans the window even while empty. Keeping it
+			// off the title bar leaves the native drag hit test to the shell.
+			nsui.Toasts{Toaster: st.Toaster, Placement: nsui.ToastBottom, TestID: "app-toasts"},
 		},
 	}
 }

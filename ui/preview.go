@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/diagram"
@@ -184,8 +186,35 @@ func previewPane(cx *core.Scope, st *AppState,
 			}
 		case textview.PartRule:
 			return core.Style{
+				Height:     core.Pt(1),
 				Background: colors.Line(),
 				Margin:     core.Symmetric(16, 0),
+			}
+		case textview.PartTable:
+			return core.Style{
+				Width:        core.Pct(100),
+				Margin:       core.Edges{Top: 10, Bottom: 10},
+				BorderWidth:  1,
+				BorderColor:  colors.Line(),
+				CornerRadius: 8,
+				Overflow:     core.Hidden,
+			}
+		case textview.PartTableRow:
+			return core.Style{
+				Borders:      core.Edges{Bottom: 1},
+				BorderColors: core.EdgeColors{Bottom: colors.Line()},
+			}
+		case textview.PartTableHead:
+			return core.Style{Background: colors.Inset()}
+		case textview.PartTableCell:
+			return core.Style{
+				Padding: core.Symmetric(7, 12),
+				Color:   colors.Text(),
+			}
+		case textview.PartTableHeaderCell:
+			return core.Style{
+				FontWeight: core.FontWeightMedium,
+				Color:      colors.Muted(),
 			}
 		default:
 			return core.Style{}
@@ -293,6 +322,9 @@ func previewPane(cx *core.Scope, st *AppState,
 									return ""
 								}
 								src := markdown.HighlightMarks(b.Source)
+								if b.Kind == markdown.KindTable {
+									src = fitTableImages(src, st.Settings.Get().PageWidth)
+								}
 								return markdown.FootnoteRefs(src, notes)
 							},
 							Options:     tvOptions,
@@ -434,48 +466,86 @@ func readerColumn(st *AppState) core.Style {
 	return style
 }
 
-// frontmatterBlock shows the YAML header as a quiet card instead of the
-// rule-and-text the parser would otherwise produce.
+// frontmatterBlock shows the YAML header as a two-column table instead of the
+// rule-and-text the parser would otherwise produce: field names in a quiet
+// left column, their values on the right, in the document's own order.
 func (st *AppState) frontmatterBlock(cx *core.Scope, b markdown.Block) core.Node {
 	colors := nsui.ColorsOf(cx)
 	meta := markdown.ParseFrontmatter(b.Source)
+	if len(meta.Fields) == 0 {
+		return core.View{}
+	}
 
-	var rows []core.Node
-	if meta.Title != "" {
-		rows = append(rows, core.Text{
-			Content: meta.Title,
+	fieldValue := func(f markdown.FrontmatterField) core.Node {
+		var parts []core.Node
+		if f.Value != "" {
+			parts = append(parts, core.Text{
+				Content: f.Value,
+				Style: core.Style{
+					FontSize:   13,
+					LineHeight: 20,
+					Color:      colors.Text(),
+				},
+			})
+		}
+		for _, child := range f.Children {
+			parts = append(parts, core.Text{
+				Content: child.Key + ": " + child.Value,
+				Style: core.Style{
+					FontSize:   13,
+					LineHeight: 20,
+					Color:      colors.Text(),
+				},
+			})
+		}
+		if len(parts) == 0 {
+			parts = append(parts, core.Text{
+				Content: "—",
+				Style:   core.Style{FontSize: 13, LineHeight: 20, Color: colors.Faint()},
+			})
+		}
+		return core.View{
 			Style: core.Style{
-				FontSize:   20,
-				LineHeight: 26,
-				FontWeight: core.FontWeightSemibold,
-				Color:      colors.Text(),
+				Direction:  core.Column,
+				FlexGrow:   1,
+				FlexShrink: core.Shrink(1),
+				MinWidth:   core.Pt(0),
+				Gap:        2,
+				Padding:    core.Symmetric(9, 14),
+			},
+			Children: parts,
+		}
+	}
+
+	rows := make([]core.Node, 0, len(meta.Fields))
+	for i, f := range meta.Fields {
+		rowStyle := core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignStretch,
+			Width:      core.Pct(100),
+		}
+		if i > 0 {
+			rowStyle.Borders = core.Edges{Top: 1}
+			rowStyle.BorderColors = core.EdgeColors{Top: colors.Line()}
+		}
+		rows = append(rows, core.View{
+			Style: rowStyle,
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{
+						Width:      core.Pt(128),
+						FlexShrink: core.Shrink(0),
+						Padding:    core.Symmetric(9, 14),
+						Background: colors.Inset(),
+					},
+					Children: []core.Node{core.Text{
+						Content: f.Key,
+						Style:   core.Style{FontSize: 12, LineHeight: 20, Color: colors.Muted()},
+					}},
+				},
+				fieldValue(f),
 			},
 		})
-	}
-	var sub []string
-	if meta.Author != "" {
-		sub = append(sub, meta.Author)
-	}
-	if meta.Date != "" {
-		sub = append(sub, meta.Date)
-	}
-	if meta.Tags != "" {
-		sub = append(sub, meta.Tags)
-	}
-	if len(sub) > 0 {
-		rows = append(rows, core.Text{
-			Content: strings.Join(sub, " · "),
-			Style:   core.Style{FontSize: 12, Color: colors.Muted()},
-		})
-	}
-	for _, kv := range meta.Extra {
-		rows = append(rows, core.Text{
-			Content: kv.Key + ": " + kv.Value,
-			Style:   core.Style{FontSize: 11, Color: colors.Faint()},
-		})
-	}
-	if len(rows) == 0 {
-		return core.View{}
 	}
 
 	return core.View{
@@ -487,10 +557,10 @@ func (st *AppState) frontmatterBlock(cx *core.Scope, b markdown.Block) core.Node
 					core.View{
 						Style: core.Style{
 							Width:        core.Pct(100),
-							Padding:      core.Symmetric(14, 16),
-							Gap:          6,
+							Margin:       core.Edges{Bottom: 12},
 							CornerRadius: 8,
-							Background:   colors.Inset(),
+							Overflow:     core.Hidden,
+							Background:   colors.Background(),
 							BorderWidth:  1,
 							BorderColor:  colors.Line(),
 						},
@@ -516,9 +586,28 @@ func footnoteSource(title string, notes []markdown.Footnote) string {
 }
 
 // renderImage resolves document-relative image paths before handing the
-// source to the platform image loader.
+// source to the platform image loader. SVG badges draw through SVGView so
+// their labels stay, since the raster decoder drops SVG text.
 func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
 	src := st.resolveAsset(im.Src)
+	if isSVGSource(src) {
+		doc, signal, failed := st.svgFor(cx, src)
+		if doc != nil {
+			return st.svgImage(doc, im, src)
+		}
+		if !failed {
+			return core.Dynamic(func(cx *core.Scope) core.Node {
+				if doc := signal.Get(); doc != nil {
+					return st.svgImage(doc, im, src)
+				}
+				return st.rasterImage(cx, src, im)
+			})
+		}
+	}
+	return st.rasterImage(cx, src, im)
+}
+
+func (st *AppState) rasterImage(cx *core.Scope, src string, im textview.Image) core.Node {
 	natural := core.NewSignal(cx, core.Size{})
 	failed := core.NewSignal(cx, false)
 	missing := localAssetMissing(src)
@@ -559,7 +648,7 @@ func (st *AppState) renderImage(cx *core.Scope, im textview.Image) core.Node {
 			}
 		}
 		return core.View{
-			Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter},
+			Style: core.Style{MaxWidth: core.Pct(100), AlignItems: core.AlignCenter},
 			Children: []core.Node{
 				core.Image{
 					Source: core.Src(src),
@@ -601,4 +690,58 @@ func localAssetMissing(src string) bool {
 		return true
 	}
 	return false
+}
+
+var tableImagePattern = regexp.MustCompile(`!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)`)
+
+// fitTableImages rewrites a table's Markdown images to HTML <img> with a
+// per-column width: the textview sizes table images by their natural pixels,
+// which pushes a screenshot table past the reading column. The rewrite reads
+// ![alt](src "title") only: parentheses in a src, images inside inline code,
+// and tiny icons (which it enlarges) are out of its reach.
+func fitTableImages(src string, pageWidth int) string {
+	cols := tableColumns(src)
+	if cols < 1 {
+		return src
+	}
+	column := 880
+	if pageWidth > 0 {
+		column = pageWidth
+	}
+	width := column/cols - 24
+	if width < 120 {
+		width = 120
+	}
+	return tableImagePattern.ReplaceAllStringFunc(src, func(m string) string {
+		parts := tableImagePattern.FindStringSubmatch(m)
+		out := `<img src="` + parts[2] + `" alt="` + htmlAttr(parts[1]) + `" width="` + strconv.Itoa(width) + `"`
+		if parts[3] != "" {
+			out += ` title="` + htmlAttr(parts[3]) + `"`
+		}
+		return out + `>`
+	})
+}
+
+// htmlAttr keeps an attribute value inside its quotes.
+func htmlAttr(s string) string {
+	s = strings.ReplaceAll(s, "&", "&amp;")
+	s = strings.ReplaceAll(s, `"`, "&quot;")
+	return strings.ReplaceAll(s, "<", "&lt;")
+}
+
+// tableColumns counts a table's columns from its header row, leading and
+// trailing pipes aside.
+func tableColumns(src string) int {
+	line := strings.TrimSpace(strings.SplitN(src, "\n", 2)[0])
+	if line == "" {
+		return 0
+	}
+	n := strings.Count(line, "|") + 1
+	if strings.HasPrefix(line, "|") {
+		n--
+	}
+	if strings.HasSuffix(line, "|") {
+		n--
+	}
+	return n
 }
