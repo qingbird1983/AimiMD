@@ -290,3 +290,5 @@ type thumbDoc struct {
 - **列宽变化重建**：拖动窗口时 `List` 会重排行，hover 状态会丢；可接受，不在拖动中做动效。
 - **Windows 创建时间**：部分文件系统/网络盘读不到，`CreatedAt` 回退 `ModTime`，排序会把两者混在一起；文档里写清。
 - **最近访问**：只记录应用内打开，资源管理器里打开的文件不会更新；不读文件系统的 LastAccessTime（Windows 默认不更新）。
+- **全绝对定位的父级测量为 0×0**：一个只有 `Position: Absolute` 子节点、自身没有确定尺寸的 `View`，量出来是 0×0，并把子节点全部裁掉。Canvas、SVG 的百分比宽高在这里解析不出高度，之前文件夹卡只画出半张卡就是这个原因。做法是让父级有真实尺寸（`OnLayout` 量宽度后设 `Height: Pt(...)`，或四边 inset 撑满一个已定尺寸的盒子）。
+- **插值颜色不能带 alpha**：`AnimatedStyle` 的填色由 `core.Interpolate` 插值时，`RGBA(0xffffff, 0.12)` 这类半透明色会画成接近实色。过渡中的填色用不透明色；需要透明度就留在普通 `Style.Background` 上，或用 `Opacity` 单独控制。
