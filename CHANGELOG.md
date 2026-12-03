@@ -5,6 +5,17 @@ All notable changes to AimiMD will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-03
+
+### Added
+- **Library grid**: document cards draw a real miniature of their first 24 blocks, with headings, lists, code, tables and pictures laid out at card scale. Folder cards are drawn from Quiet.md's own paths: a plate whose top-left tab rises into a slant, the first document's real miniature on a sheet inside, and a glass front whose top steps down from a raised left part, see-through at the top so the sheet shows and near-opaque where the title, item count, new-document and more buttons sit.
+- **Spring hover**: hovering a card lifts it and frees its sheets with damped springs; reduced motion snaps straight to the target.
+- **Layout menu**: switch the library between grid and list, sort by manual order, last visit, modified, created or title, and keep folders first. Every choice persists.
+- **List view**: title, modified, created and last visited columns, with the current entry highlighted.
+- **Entry actions**: new child document, open in the system app, duplicate, move to another folder, reveal, pin, rename and trash.
+- **Recent visits**: opening a document records the time in the session, feeding the last-visited column and sort.
+- **Responsive cards**: every card keeps Quiet.md's 5:6 portrait proportion at any column count, with the type scale following the column tier.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	beditor "github.com/nsgo-dev/nsgo/base/editor"
@@ -134,6 +135,9 @@ type AppState struct {
 	ResizeDragging *core.Signal[bool]
 	ResizeY        *core.Signal[float64]
 	ResizeHeight   *core.Signal[float64]
+	// SidebarWidthLive holds the sidebar width while its handle is dragged,
+	// so a drag repaints only the sidebar instead of every Settings reader.
+	SidebarWidthLive *core.Signal[float64]
 
 	// Imperative UI references.
 	EditorRef      beditor.Ref
@@ -159,6 +163,10 @@ type AppState struct {
 	snippetCache        sync.Map
 	SnippetVersion      *core.Signal[int]
 	snippetInFlight     sync.Map
+	thumbCache          sync.Map
+	thumbInFlight       sync.Map
+	thumbCount          int64
+	ThumbVersion        *core.Signal[int]
 }
 
 // NewAppState restores persisted preferences and session from cx.Storage(),
@@ -231,7 +239,9 @@ func NewAppState(cx *core.Scope) *AppState {
 		ResizeDragging:     core.NewSignal(cx, false),
 		ResizeY:            core.NewSignal(cx, float64(0)),
 		ResizeHeight:       core.NewSignal(cx, float64(0)),
+		SidebarWidthLive:   core.NewSignal(cx, float64(0)),
 		SnippetVersion:     core.NewSignal(cx, 0),
+		ThumbVersion:       core.NewSignal(cx, 0),
 		lastPolledLine:     -1,
 		windowState:        windowState,
 	}
@@ -1345,6 +1355,40 @@ func (st *AppState) MoveEntryTo(path, destDir string) {
 	st.PersistSession()
 }
 
+// TogglePin adds path to the library's pinned set, or takes it out.
+func (st *AppState) TogglePin(path string) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	clean := filepath.Clean(path)
+	st.UpdateSettings(func(s *session.Settings) {
+		out := make([]string, 0, len(s.Pinned)+1)
+		found := false
+		for _, p := range s.Pinned {
+			if strings.EqualFold(filepath.Clean(p), clean) {
+				found = true
+				continue
+			}
+			out = append(out, p)
+		}
+		if !found {
+			out = append(out, clean)
+		}
+		s.Pinned = out
+	})
+}
+
+// IsPinned reports whether path is in the library's pinned set.
+func (st *AppState) IsPinned(path string) bool {
+	clean := strings.ToLower(filepath.Clean(path))
+	for _, p := range st.Settings.Get().Pinned {
+		if strings.ToLower(filepath.Clean(p)) == clean {
+			return true
+		}
+	}
+	return false
+}
+
 // CopyPath puts a file or folder's absolute path on the clipboard.
 func (st *AppState) CopyPath(path string) {
 	if path == "" {
@@ -1568,6 +1612,11 @@ func (st *AppState) ClearNavHistory() {
 // dialog, which starts a fresh reading trail.
 func (st *AppState) OpenDocumentFromUser(path string) {
 	st.ClearNavHistory()
+	st.Session.Update(func(s session.Session) session.Session {
+		s.RecordDocumentOpened(path, st.CX.Now().Unix())
+		return s
+	})
+	st.PersistSession()
 	st.OpenDocument(path)
 }
 
@@ -2057,11 +2106,89 @@ func (st *AppState) SnippetFor(entry *workspace.Entry) string {
 	return ""
 }
 
+// thumbBlocks caps how much of a document a library card preview renders.
+const thumbBlocks = 24
+
+// thumbDoc is a parsed document head a library card draws.
+type thumbDoc struct {
+	doc textview.Document
+}
+
+// ThumbFor returns the parsed card thumbnail for entry, scheduling an
+// asynchronous bounded head read the first time it is asked for.
+func (st *AppState) ThumbFor(entry *workspace.Entry) (textview.Document, bool) {
+	_ = st.ThumbVersion.Get()
+	if entry == nil || entry.IsDir {
+		return textview.Document{}, false
+	}
+	key := snippetKey(entry)
+	if val, ok := st.thumbCache.Load(key); ok {
+		return val.(thumbDoc).doc, true
+	}
+	if _, loading := st.thumbInFlight.LoadOrStore(key, true); !loading {
+		path := entry.Path
+		go func() {
+			defer st.thumbInFlight.Delete(key)
+			head, err := workspace.ReadHead(path, 16*1024)
+			if err != nil {
+				return
+			}
+			doc := thumbnailDoc(head)
+			if len(doc.Blocks) == 0 {
+				return
+			}
+			// shortcut: a full cache is dropped whole rather than aged out,
+			// which only costs a re-read of the visible cards.
+			if atomic.AddInt64(&st.thumbCount, 1) > 400 {
+				st.thumbCache.Clear()
+				atomic.StoreInt64(&st.thumbCount, 1)
+			}
+			st.thumbCache.Store(key, thumbDoc{doc: doc})
+			st.CX.Post(func() {
+				st.ThumbVersion.Update(func(n int) int { return n + 1 })
+			})
+		}()
+	}
+	return textview.Document{}, false
+}
+
+// thumbnailDoc parses a document head into at most thumbBlocks blocks,
+// dropping the frontmatter card the filename already covers.
+func thumbnailDoc(head string) textview.Document {
+	if i := strings.LastIndexByte(head, '\n'); i > 0 {
+		head = head[:i+1]
+	}
+	doc := textview.ParseWith(head, textview.Options{
+		NoMath:      true,
+		NoAlerts:    false,
+		Frontmatter: true,
+	})
+	out := make([]textview.Block, 0, thumbBlocks)
+	for _, b := range doc.Blocks {
+		if c, ok := b.(textview.Custom); ok && c.Name == "frontmatter" {
+			continue
+		}
+		if len(out) >= thumbBlocks {
+			break
+		}
+		out = append(out, b)
+	}
+	doc.Blocks = out
+	doc.Footnotes = nil
+	return doc
+}
+
 func (st *AppState) invalidateSnippet(path string) {
 	clean := strings.ToLower(filepath.Clean(path))
 	st.snippetCache.Range(func(k, _ any) bool {
 		if ks, ok := k.(string); ok && strings.HasPrefix(ks, clean+"|") {
 			st.snippetCache.Delete(k)
+		}
+		return true
+	})
+	st.thumbCache.Range(func(k, _ any) bool {
+		if ks, ok := k.(string); ok && strings.HasPrefix(ks, clean+"|") {
+			st.thumbCache.Delete(k)
 		}
 		return true
 	})
@@ -2077,6 +2204,9 @@ func snippetKey(e *workspace.Entry) string {
 func (st *AppState) clearPreviewCaches() {
 	st.snippetCache.Clear()
 	st.snippetInFlight.Clear()
+	st.thumbCache.Clear()
+	st.thumbInFlight.Clear()
+	atomic.StoreInt64(&st.thumbCount, 0)
 	st.imageSizes.Clear()
 }
 

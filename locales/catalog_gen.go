@@ -122,6 +122,24 @@ const (
 	textEmptyDocPreview
 	textEmptyDocHint
 	textUntitledBase
+	textLibraryLayout
+	textLibraryGrid
+	textLibraryList
+	textLibrarySort
+	textSortManual
+	textSortVisited
+	textSortModified
+	textSortCreated
+	textSortTitle
+	textFoldersFirst
+	textPinToTop
+	textUnpinEntry
+	textOpenInNewWindow
+	textNewChildDoc
+	textColumnTitle
+	textColumnModified
+	textColumnCreated
+	textColumnVisited
 	textViewMode
 	textViewRead
 	textViewSplit
@@ -346,6 +364,24 @@ var keyOfText = [numTexts]string{
 	"emptyDocPreview",
 	"emptyDocHint",
 	"untitledBase",
+	"libraryLayout",
+	"libraryGrid",
+	"libraryList",
+	"librarySort",
+	"sortManual",
+	"sortVisited",
+	"sortModified",
+	"sortCreated",
+	"sortTitle",
+	"foldersFirst",
+	"pinToTop",
+	"unpinEntry",
+	"openInNewWindow",
+	"newChildDoc",
+	"columnTitle",
+	"columnModified",
+	"columnCreated",
+	"columnVisited",
 	"viewMode",
 	"viewRead",
 	"viewSplit",
@@ -568,6 +604,24 @@ var textsZhHans = i18n.NewTexts(""+
 	"空白文档"+
 	"文档为空，切换到分栏或编辑模式开始书写"+
 	"未命名"+
+	"布局"+
+	"宫格"+
+	"列表"+
+	"排序"+
+	"手动排序"+
+	"最近访问"+
+	"最近修改时间"+
+	"创建时间"+
+	"标题"+
+	"文件夹优先"+
+	"添加到置顶"+
+	"取消置顶"+
+	"在新窗口中打开"+
+	"新建子文档"+
+	"标题"+
+	"修改时间"+
+	"创建时间"+
+	"最近访问"+
 	"视图模式"+
 	"阅读"+
 	"分栏"+
@@ -787,6 +841,24 @@ var textsZhHans = i18n.NewTexts(""+
 		12,
 		57,
 		9,
+		6,
+		6,
+		6,
+		6,
+		12,
+		12,
+		18,
+		12,
+		6,
+		15,
+		15,
+		12,
+		21,
+		15,
+		6,
+		12,
+		12,
+		12,
 		12,
 		6,
 		6,
@@ -1009,6 +1081,24 @@ var textsEn = i18n.NewTexts(""+
 	"Empty document"+
 	"This document is empty — switch to Split or Edit mode to start writing"+
 	"Untitled"+
+	"Layout"+
+	"Grid"+
+	"List"+
+	"Sort"+
+	"Manual"+
+	"Recently visited"+
+	"Date modified"+
+	"Date created"+
+	"Title"+
+	"Folders first"+
+	"Pin to top"+
+	"Unpin"+
+	"Open in new window"+
+	"New document"+
+	"Title"+
+	"Modified"+
+	"Created"+
+	"Last visited"+
 	"View mode"+
 	"Read"+
 	"Split"+
@@ -1228,6 +1318,24 @@ var textsEn = i18n.NewTexts(""+
 		14,
 		72,
 		8,
+		6,
+		4,
+		4,
+		4,
+		6,
+		16,
+		13,
+		12,
+		5,
+		13,
+		10,
+		5,
+		18,
+		12,
+		5,
+		8,
+		7,
+		12,
 		9,
 		4,
 		5,
@@ -1801,6 +1909,132 @@ func UntitledBase(cx *core.Scope) string { return For(cx).UntitledBase() }
 
 // UntitledBase is the package's UntitledBase in the language of msgs.
 func (msgs Messages) UntitledBase() string { return msgs.text(textUntitledBase) }
+
+// LibraryLayout says "布局"
+// in the language the app shows under cx.
+func LibraryLayout(cx *core.Scope) string { return For(cx).LibraryLayout() }
+
+// LibraryLayout is the package's LibraryLayout in the language of msgs.
+func (msgs Messages) LibraryLayout() string { return msgs.text(textLibraryLayout) }
+
+// LibraryGrid says "宫格"
+// in the language the app shows under cx.
+func LibraryGrid(cx *core.Scope) string { return For(cx).LibraryGrid() }
+
+// LibraryGrid is the package's LibraryGrid in the language of msgs.
+func (msgs Messages) LibraryGrid() string { return msgs.text(textLibraryGrid) }
+
+// LibraryList says "列表"
+// in the language the app shows under cx.
+func LibraryList(cx *core.Scope) string { return For(cx).LibraryList() }
+
+// LibraryList is the package's LibraryList in the language of msgs.
+func (msgs Messages) LibraryList() string { return msgs.text(textLibraryList) }
+
+// LibrarySort says "排序"
+// in the language the app shows under cx.
+func LibrarySort(cx *core.Scope) string { return For(cx).LibrarySort() }
+
+// LibrarySort is the package's LibrarySort in the language of msgs.
+func (msgs Messages) LibrarySort() string { return msgs.text(textLibrarySort) }
+
+// SortManual says "手动排序"
+// in the language the app shows under cx.
+func SortManual(cx *core.Scope) string { return For(cx).SortManual() }
+
+// SortManual is the package's SortManual in the language of msgs.
+func (msgs Messages) SortManual() string { return msgs.text(textSortManual) }
+
+// SortVisited says "最近访问"
+// in the language the app shows under cx.
+func SortVisited(cx *core.Scope) string { return For(cx).SortVisited() }
+
+// SortVisited is the package's SortVisited in the language of msgs.
+func (msgs Messages) SortVisited() string { return msgs.text(textSortVisited) }
+
+// SortModified says "最近修改时间"
+// in the language the app shows under cx.
+func SortModified(cx *core.Scope) string { return For(cx).SortModified() }
+
+// SortModified is the package's SortModified in the language of msgs.
+func (msgs Messages) SortModified() string { return msgs.text(textSortModified) }
+
+// SortCreated says "创建时间"
+// in the language the app shows under cx.
+func SortCreated(cx *core.Scope) string { return For(cx).SortCreated() }
+
+// SortCreated is the package's SortCreated in the language of msgs.
+func (msgs Messages) SortCreated() string { return msgs.text(textSortCreated) }
+
+// SortTitle says "标题"
+// in the language the app shows under cx.
+func SortTitle(cx *core.Scope) string { return For(cx).SortTitle() }
+
+// SortTitle is the package's SortTitle in the language of msgs.
+func (msgs Messages) SortTitle() string { return msgs.text(textSortTitle) }
+
+// FoldersFirst says "文件夹优先"
+// in the language the app shows under cx.
+func FoldersFirst(cx *core.Scope) string { return For(cx).FoldersFirst() }
+
+// FoldersFirst is the package's FoldersFirst in the language of msgs.
+func (msgs Messages) FoldersFirst() string { return msgs.text(textFoldersFirst) }
+
+// PinToTop says "添加到置顶"
+// in the language the app shows under cx.
+func PinToTop(cx *core.Scope) string { return For(cx).PinToTop() }
+
+// PinToTop is the package's PinToTop in the language of msgs.
+func (msgs Messages) PinToTop() string { return msgs.text(textPinToTop) }
+
+// UnpinEntry says "取消置顶"
+// in the language the app shows under cx.
+func UnpinEntry(cx *core.Scope) string { return For(cx).UnpinEntry() }
+
+// UnpinEntry is the package's UnpinEntry in the language of msgs.
+func (msgs Messages) UnpinEntry() string { return msgs.text(textUnpinEntry) }
+
+// OpenInNewWindow says "在新窗口中打开"
+// in the language the app shows under cx.
+func OpenInNewWindow(cx *core.Scope) string { return For(cx).OpenInNewWindow() }
+
+// OpenInNewWindow is the package's OpenInNewWindow in the language of msgs.
+func (msgs Messages) OpenInNewWindow() string { return msgs.text(textOpenInNewWindow) }
+
+// NewChildDoc says "新建子文档"
+// in the language the app shows under cx.
+func NewChildDoc(cx *core.Scope) string { return For(cx).NewChildDoc() }
+
+// NewChildDoc is the package's NewChildDoc in the language of msgs.
+func (msgs Messages) NewChildDoc() string { return msgs.text(textNewChildDoc) }
+
+// ColumnTitle says "标题"
+// in the language the app shows under cx.
+func ColumnTitle(cx *core.Scope) string { return For(cx).ColumnTitle() }
+
+// ColumnTitle is the package's ColumnTitle in the language of msgs.
+func (msgs Messages) ColumnTitle() string { return msgs.text(textColumnTitle) }
+
+// ColumnModified says "修改时间"
+// in the language the app shows under cx.
+func ColumnModified(cx *core.Scope) string { return For(cx).ColumnModified() }
+
+// ColumnModified is the package's ColumnModified in the language of msgs.
+func (msgs Messages) ColumnModified() string { return msgs.text(textColumnModified) }
+
+// ColumnCreated says "创建时间"
+// in the language the app shows under cx.
+func ColumnCreated(cx *core.Scope) string { return For(cx).ColumnCreated() }
+
+// ColumnCreated is the package's ColumnCreated in the language of msgs.
+func (msgs Messages) ColumnCreated() string { return msgs.text(textColumnCreated) }
+
+// ColumnVisited says "最近访问"
+// in the language the app shows under cx.
+func ColumnVisited(cx *core.Scope) string { return For(cx).ColumnVisited() }
+
+// ColumnVisited is the package's ColumnVisited in the language of msgs.
+func (msgs Messages) ColumnVisited() string { return msgs.text(textColumnVisited) }
 
 // ViewMode says "视图模式"
 // in the language the app shows under cx.

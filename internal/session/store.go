@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -17,6 +18,8 @@ const (
 
 	maxRecentWorkspaces = 10
 	maxDocStates        = 100
+	maxPinned           = 200
+	maxOpened           = 2000
 )
 
 // ThemeMode controls light, dark, or system-following appearance.
@@ -62,6 +65,10 @@ type Settings struct {
 	TranslateAPIKey          string    `json:"translateAPIKey"`          // local plain text; env vars override
 	TranslateEngine          string    `json:"translateEngine"`          // "free" (default) or "llm"
 	TranslateFreeProvider    string    `json:"translateFreeProvider"`    // "google" (default), "microsoft", "yandex", "iciba"
+	LibraryView              string    `json:"libraryView"`              // "grid" (default) or "list"
+	LibrarySort              string    `json:"librarySort"`              // "manual" (default), "visited", "modified", "created", "title"
+	LibraryFoldersFirst      bool      `json:"libraryFoldersFirst"`      // folders before files in the library
+	Pinned                   []string  `json:"pinned"`                   // absolute paths kept above the rest
 }
 
 // WindowState remembers the last window frame and maximized state.
@@ -111,6 +118,7 @@ type Session struct {
 	LastDocument     string                 `json:"lastDocument"`
 	InDocument       bool                   `json:"inDocument"`
 	DocStates        map[string]DocPosition `json:"docStates"`
+	Opened           map[string]int64       `json:"opened"` // path -> unix seconds of the last in-app open
 }
 
 // DefaultSettings returns Quiet.md-aligned initial defaults.
@@ -136,6 +144,9 @@ func DefaultSettings() Settings {
 		AutoSaveDelayMs:          1000,
 		TranslateEngine:          "free",
 		TranslateFreeProvider:    "google",
+		LibraryView:              "grid",
+		LibrarySort:              "manual",
+		LibraryFoldersFirst:      true,
 	}
 }
 
@@ -192,6 +203,21 @@ func (s *Settings) Normalize() {
 	default:
 		s.TranslateFreeProvider = "google"
 	}
+	switch s.LibraryView {
+	case "grid", "list":
+	default:
+		s.LibraryView = def.LibraryView
+	}
+	switch s.LibrarySort {
+	case "manual", "visited", "modified", "created", "title":
+	default:
+		s.LibrarySort = def.LibrarySort
+	}
+	if len(s.Pinned) > 0 {
+		s.Pinned = dedupePaths(s.Pinned, maxPinned)
+	} else {
+		s.Pinned = nil
+	}
 }
 
 // DecodeSettings parses stored JSON, falling back cleanly to defaults.
@@ -222,6 +248,7 @@ func DefaultSession() Session {
 	return Session{
 		Version:   SchemaVersion,
 		DocStates: make(map[string]DocPosition),
+		Opened:    make(map[string]int64),
 	}
 }
 
@@ -254,9 +281,15 @@ func (s *Session) Normalize() {
 	if s.DocStates == nil {
 		s.DocStates = make(map[string]DocPosition)
 	}
+	if s.Opened == nil {
+		s.Opened = make(map[string]int64)
+	}
 	s.RecentWorkspaces = dedupePaths(s.RecentWorkspaces, maxRecentWorkspaces)
 	if len(s.DocStates) > maxDocStates {
 		trimDocStates(s.DocStates, maxDocStates)
+	}
+	if len(s.Opened) > maxOpened {
+		trimOpened(s.Opened, maxOpened)
 	}
 }
 
@@ -294,6 +327,45 @@ func (s *Session) GetDocPosition(path string) (DocPosition, bool) {
 	}
 	pos, ok := s.DocStates[filepath.Clean(path)]
 	return pos, ok
+}
+
+// RecordDocumentOpened remembers that path was last opened in the app at unix.
+func (s *Session) RecordDocumentOpened(path string, unix int64) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	if s.Opened == nil {
+		s.Opened = make(map[string]int64)
+	}
+	s.Opened[filepath.Clean(path)] = unix
+	if len(s.Opened) > maxOpened {
+		trimOpened(s.Opened, maxOpened)
+	}
+}
+
+// DocumentOpened reports when path was last opened in the app.
+func (s *Session) DocumentOpened(path string) (int64, bool) {
+	if s.Opened == nil || strings.TrimSpace(path) == "" {
+		return 0, false
+	}
+	at, ok := s.Opened[filepath.Clean(path)]
+	return at, ok
+}
+
+// trimOpened keeps the limit most recently opened entries.
+func trimOpened(m map[string]int64, limit int) {
+	type entry struct {
+		path string
+		at   int64
+	}
+	all := make([]entry, 0, len(m))
+	for path, at := range m {
+		all = append(all, entry{path, at})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].at > all[j].at })
+	for _, old := range all[limit:] {
+		delete(m, old.path)
+	}
 }
 
 func dedupePaths(in []string, limit int) []string {

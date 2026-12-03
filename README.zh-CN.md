@@ -54,8 +54,8 @@ AimiMD 是一款基于 **Go** 与 **[NSGo](https://github.com/nsgo-dev/nsgo) v0.
 
 前往 [Releases 页面](https://github.com/qingbird1983/AimiMD/releases) 下载：
 
-- **安装版**：`aimimd-0.4.0-windows-x64-setup.exe`（推荐）
-- **绿色便携版**：`aimimd-0.4.0-windows-x64-portable.zip`（解压后直接运行 `AimiMD.exe`）
+- **安装版**：`aimimd-0.4.1-windows-x64-setup.exe`（推荐）
+- **绿色便携版**：`aimimd-0.4.1-windows-x64-portable.zip`（解压后直接运行 `AimiMD.exe`）
 
 ### 方式二：PowerShell 一键安装
 

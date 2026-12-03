@@ -26,6 +26,7 @@ type Entry struct {
 	RelPath       string
 	IsDir         bool
 	ModTime       time.Time
+	CreatedAt     time.Time
 	Size          int64
 	Children      []*Entry
 	MarkdownCount int
@@ -137,6 +138,7 @@ func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []strin
 				RelPath:       rel,
 				IsDir:         true,
 				ModTime:       modTime,
+				CreatedAt:     createdTime(info),
 				Children:      children,
 				MarkdownCount: subMD,
 				PreviewNames:  subPreviews,
@@ -157,6 +159,7 @@ func scanDir(root, dir string, byPath map[string]*Entry) ([]*Entry, int, []strin
 			RelPath:     rel,
 			IsDir:       false,
 			ModTime:     modTime,
+			CreatedAt:   createdTime(info),
 			Size:        size,
 		}
 		files = append(files, entry)

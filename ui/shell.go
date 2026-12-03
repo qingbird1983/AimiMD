@@ -183,11 +183,8 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 	env := cx.Env()
 
 	isSidebarOpen := func() bool { return st.Settings.Get().ShowSidebar }
-	sidebarWidth := func() core.Points {
-		w := core.Points(st.Settings.Get().SidebarWidth)
-		if w <= 0 {
-			w = sidebarDefaultWidth
-		}
+	clampSidebarWidth := func(w core.Points) core.Points {
+		w = core.Points(math.Round(float64(w)))
 		if w < sidebarMinWidth {
 			w = sidebarMinWidth
 		}
@@ -200,15 +197,21 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 		}
 		return w
 	}
+	sidebarWidth := func() core.Points {
+		w := core.Points(st.Settings.Get().SidebarWidth)
+		if st.ResizeDragging.Get() {
+			w = core.Points(st.SidebarWidthLive.Get())
+		}
+		if w <= 0 {
+			w = sidebarDefaultWidth
+		}
+		return clampSidebarWidth(w)
+	}
 	setSidebarWidth := func(w core.Points) {
-		w = core.Points(math.Round(float64(w)))
-		if w < sidebarMinWidth {
-			w = sidebarMinWidth
-		}
-		if w > sidebarMaxWidth {
-			w = sidebarMaxWidth
-		}
-		st.UpdateSettings(func(s *session.Settings) { s.SidebarWidth = float64(w) })
+		st.UpdateSettings(func(s *session.Settings) { s.SidebarWidth = float64(clampSidebarWidth(w)) })
+	}
+	setSidebarWidthLive := func(w core.Points) {
+		st.SidebarWidthLive.Set(float64(clampSidebarWidth(w)))
 	}
 
 	sidebarToggleBtn := func(testID string) core.Node {
@@ -350,12 +353,14 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 								Edge:      base.HandleLeading,
 								OnDragStart: func() {
 									dragStart = sidebarWidth()
+									st.SidebarWidthLive.Set(float64(dragStart))
 									st.ResizeDragging.Set(true)
 								},
 								OnDragMove: func(d core.Points) {
-									setSidebarWidth(dragStart + d)
+									setSidebarWidthLive(dragStart + d)
 								},
 								OnDragEnd: func(d core.Points) {
+									setSidebarWidthLive(dragStart + d)
 									setSidebarWidth(dragStart + d)
 									st.ResizeDragging.Set(false)
 								},
@@ -494,6 +499,10 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 						OnPress: func() { st.OpenPromptNewFile("") },
 					}.render(cx)
 				},
+			},
+			core.Show{
+				When: func() bool { return st.Page.Get() == PageLibrary },
+				Then: func(cx *core.Scope) core.Node { return libraryLayoutMenu(cx, st) },
 			},
 			core.Show{
 				When: func() bool { return st.Page.Get() == PageDocument && st.Doc.Get() != nil },
