@@ -245,6 +245,15 @@ func bindApplicationMenu(cx *core.Scope, st *appui.AppState) {
 	})
 }
 
+// closeBlocked reports whether the window must stay open because the dirty
+// document could not be written. A conflict or any write error keeps it open.
+func closeBlocked(st *appui.AppState) bool {
+	if !st.DocDirty.GetUntracked() || st.DocReadOnly.GetUntracked() {
+		return false
+	}
+	return !st.SaveCurrent(false)
+}
+
 func bindDesktopLifecycle(cx *core.Scope, st *appui.AppState) {
 	if !desktop.IsAvailable(cx) {
 		return
@@ -268,10 +277,8 @@ func bindDesktopLifecycle(cx *core.Scope, st *appui.AppState) {
 	if win := desktop.CurrentWindow(cx); win != nil {
 		win.OnClosing(cx, func(c *desktop.WindowClosing) {
 			st.PersistSession()
-			if st.DocDirty.GetUntracked() && !st.DocReadOnly.GetUntracked() {
-				if !st.SaveCurrent(false) && st.ConflictOpen.GetUntracked() {
-					c.Cancel()
-				}
+			if closeBlocked(st) {
+				c.Cancel()
 			}
 		})
 	}
@@ -281,11 +288,9 @@ func bindDesktopLifecycle(cx *core.Scope, st *appui.AppState) {
 		if q.Forced() {
 			return
 		}
-		if st.DocDirty.GetUntracked() && !st.DocReadOnly.GetUntracked() {
-			if !st.SaveCurrent(false) && st.ConflictOpen.GetUntracked() {
-				done := q.Defer()
-				done(false)
-			}
+		if closeBlocked(st) {
+			done := q.Defer()
+			done(false)
 		}
 	})
 }

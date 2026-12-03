@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 )
 
 var (
-	ErrInvalidName = errors.New("invalid file or folder name")
+	ErrInvalidName   = errors.New("invalid file or folder name")
 	ErrAlreadyExists = os.ErrExist
 )
 
@@ -367,7 +368,7 @@ func Duplicate(src string) (string, error) {
 	for i := 1; i < 10000 && target == ""; i++ {
 		name := stem + " 副本"
 		if i > 1 {
-			name += " " + itoa(i)
+			name += " " + strconv.Itoa(i)
 		}
 		candidate := filepath.Join(dir, name+ext)
 		if _, err := os.Stat(candidate); os.IsNotExist(err) {
@@ -481,26 +482,12 @@ func NextAvailableFileName(dir, base string) string {
 		return candidate
 	}
 	for i := 2; i < 10000; i++ {
-		candidate = base + " " + itoa(i) + ".md"
+		candidate = base + " " + strconv.Itoa(i) + ".md"
 		if _, err := os.Stat(filepath.Join(dir, candidate)); os.IsNotExist(err) {
 			return candidate
 		}
 	}
 	return base + ".md"
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
 }
 
 func validateName(name string) error {

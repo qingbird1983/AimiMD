@@ -17,7 +17,7 @@ func TestOpeningWorkspaceWritesCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() { st.OpenWorkspace(root) })
+	openWorkspace(t, app, st, root)
 
 	raw, ok := app.Storage().GetItem(workspace.CacheKey(root))
 	if !ok || raw == "" {
@@ -92,12 +92,12 @@ func TestSidebarMultiRootFoldKeepsDepth(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() { st.OpenWorkspace(rootA) })
+	openWorkspace(t, app, st, rootA)
 	settled(app, func() { st.ToggleDir(rootA) })
 	settled(app, func() { st.ToggleDir(level1) })
 	settled(app, func() { st.ToggleDir(level2) })
 	// Opening a second folder keeps the first project's open levels.
-	settled(app, func() { st.OpenWorkspace(rootB) })
+	openWorkspace(t, app, st, rootB)
 	settled(app, func() { st.ToggleDir(rootB) })
 	app.Find("id:sidebar-tree-wrap >> text:deep")
 
@@ -135,7 +135,7 @@ func TestSidebarMultiRootFoldKeepsDepth(t *testing.T) {
 
 func TestSidebarResizeGrip(t *testing.T) {
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() { st.OpenWorkspace(t.TempDir()) })
+	openWorkspace(t, app, st, t.TempDir())
 	app.Hover("id:sidebar-resize")
 	app.Advance(120 * time.Millisecond)
 	app.Settle()
@@ -161,7 +161,7 @@ func TestSidebarRowHoverActions(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() { st.OpenWorkspace(root) })
+	openWorkspace(t, app, st, root)
 	settled(app, func() { st.ToggleDir(root) })
 	app.Advance(150 * time.Millisecond)
 	app.Settle()

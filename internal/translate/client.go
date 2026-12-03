@@ -106,6 +106,7 @@ type chatResponse struct {
 		Message struct {
 			Content string `json:"content"`
 		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Error *struct {
 		Message string `json:"message"`
@@ -200,7 +201,12 @@ func (c *Client) once(ctx context.Context, title, section, source string) (strin
 		}
 		return "", &Error{Kind: ErrResponse, Status: resp.StatusCode, Detail: detail}
 	}
-	text := cleanContent(out.Choices[0].Message.Content)
+	choice := out.Choices[0]
+	if choice.FinishReason == "length" {
+		// The model hit its output budget: the Markdown is cut, not finished.
+		return "", &Error{Kind: ErrResponse, Status: resp.StatusCode, Detail: "translation truncated"}
+	}
+	text := cleanContent(choice.Message.Content)
 	if text == "" {
 		return "", &Error{Kind: ErrResponse, Status: resp.StatusCode, Detail: "empty translation"}
 	}

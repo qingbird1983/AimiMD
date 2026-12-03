@@ -45,6 +45,29 @@ func settled(app *nsgotest.App, fn func()) {
 	app.Settle()
 }
 
+// waitPage settles the app until it reaches want, which covers the background
+// folder scan added to OpenWorkspace.
+func waitPage(t *testing.T, app *nsgotest.App, st *appui.AppState, want appui.PageKind) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		app.Settle()
+		if st.Page.GetUntracked() == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("page = %v, want %v", st.Page.GetUntracked(), want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func openWorkspace(t *testing.T, app *nsgotest.App, st *appui.AppState, root string) {
+	t.Helper()
+	settled(app, func() { st.OpenWorkspace(root) })
+	waitPage(t, app, st, appui.PageLibrary)
+}
+
 func TestWelcomeAndSettingsNavigation(t *testing.T) {
 	_, app := startDesktopApp(t, nil)
 
@@ -255,7 +278,7 @@ func TestWorkspaceLibraryCardGridAndBreadcrumbs(t *testing.T) {
 	st, app := startDesktopApp(t, nil)
 
 	// Open workspace -> lands on Quiet.md library card grid, matching sidebar tree.
-	settled(app, func() { st.OpenWorkspace(wsDir) })
+	openWorkspace(t, app, st, wsDir)
 	settled(app, func() { st.ToggleDir(wsDir) })
 	app.Find("id:library-view")
 	app.Find("id:library-grid")
@@ -319,10 +342,8 @@ func TestSplitEditPreviewOutlineAndFind(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() {
-		st.OpenWorkspace(wsDir)
-		st.OpenDocument(docPath)
-	})
+	openWorkspace(t, app, st, wsDir)
+	settled(app, func() { st.OpenDocument(docPath) })
 
 	// Left outline and preview both display document headings in Read mode.
 	app.Find("id:doc-outline")
@@ -391,8 +412,8 @@ func TestAutoSaveAndExternalConflictProtection(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
+	openWorkspace(t, app, st, wsDir)
 	settled(app, func() {
-		st.OpenWorkspace(wsDir)
 		st.OpenDocument(docPath)
 		st.SetViewMode(session.ViewSplit)
 	})
@@ -510,10 +531,8 @@ func TestReadingSyntaxFixture(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() {
-		st.OpenWorkspace(wsDir)
-		st.OpenDocument(docPath)
-	})
+	openWorkspace(t, app, st, wsDir)
+	settled(app, func() { st.OpenDocument(docPath) })
 	app.Advance(300 * time.Millisecond)
 	app.Settle()
 
@@ -612,10 +631,8 @@ func TestReadingExtrasImageViewerAndHistory(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() {
-		st.OpenWorkspace(wsDir)
-		st.OpenDocument(docPath)
-	})
+	openWorkspace(t, app, st, wsDir)
+	settled(app, func() { st.OpenDocument(docPath) })
 	app.Advance(300 * time.Millisecond)
 	app.Settle()
 
@@ -720,7 +737,7 @@ func TestVisualSnapshots(t *testing.T) {
 	st, app := startDesktopApp(t, nil)
 
 	// 1. Library card grid view (light).
-	settled(app, func() { st.OpenWorkspace(wsDir) })
+	openWorkspace(t, app, st, wsDir)
 	app.Advance(150 * time.Millisecond)
 	app.Settle()
 	app.Screenshot("01-library-light")
@@ -799,7 +816,7 @@ func TestMultipleProjectTreesAndRemove(t *testing.T) {
 	}
 
 	st, app := startDesktopApp(t, nil)
-	settled(app, func() { st.OpenWorkspace(rootA) })
+	openWorkspace(t, app, st, rootA)
 	settled(app, func() { st.AddWorkspaceRoot(rootB) })
 	settled(app, func() {
 		st.ToggleDir(rootA)
@@ -821,5 +838,94 @@ func TestMultipleProjectTreesAndRemove(t *testing.T) {
 	}
 	if app.Exists("id:sidebar-tree-wrap >> text:beta") {
 		t.Errorf("removed project tree is still visible")
+	}
+}
+
+func TestLoadingPageShowsPath(t *testing.T) {
+	st, app := startDesktopApp(t, nil)
+	settled(app, func() {
+		st.LoadingPath.Set(`C:\notes`)
+		st.Page.Set(appui.PageLoading)
+	})
+
+	app.Find("id:workspace-loading")
+	if got := app.Find("id:workspace-loading-path").Text; got != `C:\notes` {
+		t.Fatalf("loading path = %q, want the picked folder", got)
+	}
+}
+
+func TestOpenWorkspaceFailureRestoresPage(t *testing.T) {
+	st, app := startDesktopApp(t, nil)
+	notDir := filepath.Join(t.TempDir(), "not-a-folder.md")
+	if err := os.WriteFile(notDir, []byte("# x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	settled(app, func() { st.OpenWorkspace(notDir) })
+	waitPage(t, app, st, appui.PageWelcome)
+	app.Find("id:welcome-view")
+}
+
+func TestCloseBlockedWhenSaveFails(t *testing.T) {
+	st, app := startDesktopApp(t, nil)
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc := &document.Document{
+		Path:       filepath.Join(blocker, "note.md"),
+		Text:       "# note\n",
+		Encoding:   document.EncodingUTF8,
+		LineEnding: document.LineEndingLF,
+		Dirty:      true,
+	}
+	settled(app, func() {
+		st.Doc.Set(doc)
+		st.DocDirty.Set(true)
+	})
+
+	if !closeBlocked(st) {
+		t.Fatal("a failed save must block closing the window")
+	}
+	if !st.DocDirty.GetUntracked() {
+		t.Fatal("a failed save must leave the document dirty")
+	}
+}
+
+func TestDeleteDirtyDocumentKeepsFileWhenSaveFails(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("a read-only file blocks rename on Windows only")
+	}
+	target := filepath.Join(t.TempDir(), "dirty.md")
+	if err := os.WriteFile(target, []byte("# old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, app := startDesktopApp(t, nil)
+	settled(app, func() { st.OpenDocument(target) })
+	settled(app, func() {
+		st.UpdateSettings(func(s *session.Settings) { s.AutoSave = false })
+		st.OnEditorChange("# new\n")
+	})
+	if !st.DocDirty.GetUntracked() {
+		t.Fatal("test document is not dirty")
+	}
+
+	// A read-only file makes writeFileAtomic's rename fail.
+	if err := os.Chmod(target, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(target, 0o644) })
+
+	settled(app, func() {
+		st.DeleteTarget.Set(target)
+		st.ConfirmDeleteTarget()
+	})
+
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("file was deleted even though saving it failed: %v", err)
+	}
+	if st.Doc.GetUntracked() == nil {
+		t.Fatal("document was closed even though saving it failed")
 	}
 }

@@ -54,17 +54,96 @@ func Shell(cx *core.Scope, st *AppState) core.Node {
 			}
 		},
 		Children: []core.Node{
-			core.Show{
-				When: func() bool { return st.Page.Get() == PageSettings },
-				Then: func(cx *core.Scope) core.Node { return SettingsPage(cx, st) },
-				Else: func(cx *core.Scope) core.Node { return mainShell(cx, st) },
-			},
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				switch st.Page.Get() {
+				case PageLoading:
+					return LoadingPage(cx, st)
+				case PageSettings:
+					return SettingsPage(cx, st)
+				default:
+					return mainShell(cx, st)
+				}
+			}),
 			promptDialog(cx, st),
 			deleteDialog(cx, st),
 			conflictDialog(cx, st),
 			docInfoDialog(cx, st),
 			shortcutsDialog(cx, st),
 			nsui.Toasts{Toaster: st.Toaster, Placement: nsui.ToastTop, TestID: "app-toasts"},
+		},
+	}
+}
+
+// LoadingPage covers the window while a picked folder is scanned.
+func LoadingPage(cx *core.Scope, st *AppState) core.Node {
+	colors := nsui.ColorsOf(cx)
+	return core.View{
+		TestID: "workspace-loading",
+		Style: core.Style{
+			FlexGrow:   1,
+			FlexShrink: core.Shrink(1),
+			MinWidth:   core.Pt(0),
+			MinHeight:  core.Pt(0),
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{Background: colors.Background()}
+		},
+		Children: []core.Node{
+			core.View{
+				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+				StyleFunc: func() core.Style {
+					safe := core.Insets(cx)
+					return core.Style{
+						Direction:      core.Row,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyEnd,
+						Height:         core.Pt(nsui.ShellHeaderHeight(cx) + safe.Top),
+						Padding: core.Edges{
+							Top:   safe.Top,
+							Right: titleBarRightReserve(cx) + safe.Right,
+						},
+						FlexShrink: core.Shrink(0),
+					}
+				},
+				Children: []core.Node{windowControls(cx)},
+			},
+			core.View{
+				Style: core.Style{
+					FlexGrow:       1,
+					FlexShrink:     core.Shrink(1),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Gap:            10,
+					Padding:        core.All(32),
+				},
+				Children: []core.Node{
+					core.Text{
+						TestID: "workspace-loading-title",
+						ContentFunc: func() string {
+							return locales.OpenFolder(cx) + "…"
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize:   15,
+								FontWeight: core.FontWeightMedium,
+								Color:      colors.Text(),
+							}
+						},
+					},
+					core.Text{
+						TestID:      "workspace-loading-path",
+						MaxLines:    2,
+						ContentFunc: func() string { return st.LoadingPath.Get() },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize:  12,
+								Color:     colors.Muted(),
+								TextAlign: core.TextAlignCenter,
+							}
+						},
+					},
+				},
+			},
 		},
 	}
 }

@@ -98,9 +98,13 @@ func (c Cache) Put(source, text string) error {
 	if err != nil {
 		return err
 	}
-	err = c.Store.SetItem(c.Key(source), string(raw))
+	return c.Store.SetItem(c.Key(source), string(raw))
+}
+
+// Trim enforces the cache limit. Callers batch it at the end of a run rather
+// than sweeping all storage keys after every block.
+func (c Cache) Trim() {
 	c.Prune(cacheLimit, cacheKeep)
-	return err
 }
 
 // Prune drops the oldest entries above limit until keep remain. Entries that

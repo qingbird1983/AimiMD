@@ -191,6 +191,21 @@ func TestTranslateGivesUpAfterRetries(t *testing.T) {
 	}
 }
 
+func TestTranslateRejectsTruncatedAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"cut"},"finish_reason":"length"}]}`)
+	}))
+	defer srv.Close()
+
+	_, err := testClient(srv.URL).Translate(context.Background(), "", "", "hello")
+	if KindOf(err) != ErrResponse {
+		t.Fatalf("err = %v, want response", err)
+	}
+	if !strings.Contains(err.Error(), "truncated") {
+		t.Fatalf("err = %v, want a truncation detail", err)
+	}
+}
+
 func TestTranslateRejectsBadJSON(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "{not json")

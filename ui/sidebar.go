@@ -10,7 +10,6 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
-	"aimimd/internal/workspace"
 	"aimimd/locales"
 )
 
@@ -23,6 +22,10 @@ func SidebarTree(cx *core.Scope, st *AppState) core.Node {
 	rows := core.NewMemoFunc(cx, func() []FlattenedTreeRow {
 		return st.VisibleTreeRows()
 	}, func(a, b []FlattenedTreeRow) bool { return false })
+
+	// Build the folder list once per render instead of walking the whole tree
+	// for every visible row.
+	allFolders := st.FolderChoices("")
 
 	buildRow := func(cx *core.Scope, index func() int) core.Node {
 		itemAt := func() (FlattenedTreeRow, bool) {
@@ -68,7 +71,12 @@ func SidebarTree(cx *core.Scope, st *AppState) core.Node {
 		var moveChildren []core.Node
 		if hasItem {
 			src := it.Entry.Path
-			for _, dir := range st.FolderChoices(src) {
+			// shortcut: Submenu has static Children, so each row still builds
+			// one item per folder; use a lazy submenu when NSGo offers one.
+			for _, dir := range allFolders {
+				if underPath(dir.Path, src) {
+					continue
+				}
 				target := dir
 				moveChildren = append(moveChildren, nsui.MenuItem{
 					Text:     target.DisplayName,
@@ -680,6 +688,3 @@ func SidebarFooter(cx *core.Scope, st *AppState) core.Node {
 		},
 	}
 }
-
-// ensure workspace import usage stays explicit.
-var _ *workspace.Entry

@@ -96,10 +96,11 @@ func Prompt(title, section, source string) []Message {
 }
 
 // MaxTokens estimates a response budget for source: Chinese runs roughly two
-// tokens per source rune, with headroom for Markdown syntax.
+// tokens per source rune, with headroom for Markdown syntax. A top-level list
+// or table can be long, so the ceiling follows the current models' 8k output.
 func MaxTokens(source string) int {
 	n := utf8.RuneCountInString(source)*2 + 256
-	return min(max(n, 512), 4096)
+	return min(max(n, 512), 8192)
 }
 
 // Segment is one block's translation state for the reading view.

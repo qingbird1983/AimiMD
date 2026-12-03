@@ -174,8 +174,15 @@ func (st *AppState) runTranslation(ctx context.Context, seq int64, cfg translate
 	llmCache := st.translationCache(translate.EngineLLM, provider, cfg)
 	useLLM := engine == translate.EngineLLM
 	fallbackNotified := false
+	// One trim per run, on the UI thread, instead of a full sweep after each block.
+	defer func() {
+		st.CX.Post(func() {
+			freeCache.Trim()
+			llmCache.Trim()
+		})
+	}()
 
-	for _, i := range pending {
+	for k, i := range pending {
 		if ctx.Err() != nil {
 			return
 		}
@@ -202,14 +209,15 @@ func (st *AppState) runTranslation(ctx context.Context, seq int64, cfg translate
 			text, err = llm.Translate(ctx, title, section, segs[i].Source)
 		}
 		// Without an LLM to fall back to, one free failure ends the run instead
-		// of waiting out the same timeout for every remaining block.
+		// of waiting out the same timeout for every remaining block. Mark the
+		// blocks that never ran as failed so RetryFailed can finish the job.
 		if err != nil && !usedLLM && !cfg.Configured() {
+			rest := pending[k+1:]
 			st.CX.Post(func() {
 				if st.translateSeq != seq || !st.TranslateMode.GetUntracked() {
 					return
 				}
-				st.recordTranslationFailure(i, err)
-				st.TranslateBusy.Set(false)
+				st.failRemaining(i, rest, err)
 			})
 			return
 		}
@@ -242,8 +250,15 @@ func (st *AppState) applyTranslation(block int, text string, done bool) {
 	next := append([]translate.Segment(nil), cur...)
 	next[block].Apply(text)
 	st.TranslateSegments.Set(next)
-	st.TranslatedHeadings.Set(translatedHeadings(next))
-	st.TranslatedNotes.Set(markdown.ExtractFootnotes(translatedBlocks(next)))
+	// An outline only changes when a heading finishes; end notes only change
+	// when a footnote definition finishes. Recomputing both for every paragraph
+	// made long documents quadratic.
+	switch next[block].Block.Kind {
+	case markdown.KindHeading:
+		st.TranslatedHeadings.Set(translatedHeadings(next))
+	case markdown.KindFootnote:
+		st.TranslatedNotes.Set(markdown.ExtractFootnotes(translatedBlocks(next)))
+	}
 	if done {
 		st.finishTranslationBlock()
 	}
@@ -262,10 +277,36 @@ func (st *AppState) recordTranslationFailure(block int, err error) {
 	st.finishTranslationBlock()
 }
 
+// failRemaining records the failing block and every block the stopped run never
+// reached, so progress completes and RetryFailed resends all of them.
+func (st *AppState) failRemaining(block int, rest []int, err error) {
+	cur := st.TranslateSegments.GetUntracked()
+	next := append([]translate.Segment(nil), cur...)
+	failures := cloneFailures(st.TranslateFailures.GetUntracked())
+	msg := err.Error()
+	mark := func(i int) {
+		if i >= 0 && i < len(next) {
+			next[i].Failed = true
+			failures[i] = msg
+		}
+	}
+	mark(block)
+	for _, i := range rest {
+		mark(i)
+	}
+	st.TranslateSegments.Set(next)
+	st.TranslateFailures.Set(failures)
+	st.TranslateDone.Set(st.TranslateDone.GetUntracked() + 1 + len(rest))
+	st.TranslateBusy.Set(false)
+}
+
 func (st *AppState) finishTranslationBlock() {
 	done := st.TranslateDone.GetUntracked() + 1
 	st.TranslateDone.Set(done)
 	if done >= st.TranslateTotal.GetUntracked() {
+		segs := st.TranslateSegments.GetUntracked()
+		st.TranslatedHeadings.Set(translatedHeadings(segs))
+		st.TranslatedNotes.Set(markdown.ExtractFootnotes(translatedBlocks(segs)))
 		st.TranslateBusy.Set(false)
 		if len(st.TranslateFailures.GetUntracked()) == 0 {
 			st.Toaster.Show(infoToast(locales.TranslateDone(st.CX)))

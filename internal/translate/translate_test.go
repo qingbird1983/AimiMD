@@ -92,7 +92,7 @@ func TestMaxTokens(t *testing.T) {
 		{"hi", 512},
 		{strings.Repeat("字", 100), 512},
 		{strings.Repeat("字", 1000), 2256},
-		{strings.Repeat("字", 5000), 4096},
+		{strings.Repeat("字", 5000), 8192},
 	}
 	for _, c := range cases {
 		if got := MaxTokens(c.source); got != c.want {

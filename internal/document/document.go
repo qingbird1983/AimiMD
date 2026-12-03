@@ -68,15 +68,6 @@ type Document struct {
 	Snapshot        DiskSnapshot
 }
 
-// NewUntitled creates a clean unsaved document with UTF-8 encoding and LF line endings.
-func NewUntitled(path string) *Document {
-	return &Document{
-		Path:       path,
-		Encoding:   EncodingUTF8,
-		LineEnding: LineEndingLF,
-	}
-}
-
 // Open reads a file from disk, detects its encoding and line endings,
 // normalizes text to LF, and captures a disk snapshot.
 func Open(path string) (*Document, error) {
