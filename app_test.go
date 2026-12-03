@@ -352,7 +352,9 @@ func TestSplitEditPreviewOutlineAndFind(t *testing.T) {
 	app.Find("id:doc-preview >> text:概览")
 
 	// Switch to Split mode via Ctrl+\ -> shows editor, preview, and status bar.
-	app.Key(`mod+\`)
+	app.KeyDown("mod")
+	app.KeyCode("Backslash")
+	app.KeyUp("mod")
 	app.Find("id:split-panes")
 	app.Find("id:doc-editor")
 	app.Find("id:doc-preview")
@@ -884,10 +886,15 @@ func TestCloseBlockedWhenSaveFails(t *testing.T) {
 		st.DocDirty.Set(true)
 	})
 
-	if !closeBlocked(st) {
+	var blocked, stillDirty bool
+	settled(app, func() {
+		blocked = closeBlocked(st)
+		stillDirty = st.DocDirty.GetUntracked()
+	})
+	if !blocked {
 		t.Fatal("a failed save must block closing the window")
 	}
-	if !st.DocDirty.GetUntracked() {
+	if !stillDirty {
 		t.Fatal("a failed save must leave the document dirty")
 	}
 }
@@ -927,5 +934,62 @@ func TestDeleteDirtyDocumentKeepsFileWhenSaveFails(t *testing.T) {
 	}
 	if st.Doc.GetUntracked() == nil {
 		t.Fatal("document was closed even though saving it failed")
+	}
+}
+
+func TestQuickPanelFilesCommandsAndSearch(t *testing.T) {
+	dir := t.TempDir()
+	needlePath := filepath.Join(dir, "alpha.md")
+	_ = os.WriteFile(needlePath, []byte("# Alpha\n\nthe needle lives here\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "beta.md"), []byte("# Beta\n\nnothing\n"), 0o644)
+
+	st, app := startDesktopApp(t, nil)
+	openWorkspace(t, app, st, dir)
+
+	app.Key("mod+p")
+	app.Advance(200 * time.Millisecond)
+	app.Settle()
+	if !st.QuickOpen.GetUntracked() {
+		t.Fatal("quick files panel did not open from mod+p")
+	}
+	app.Find("id:quick-panel")
+	app.Find("id:quick-command")
+	app.Press("id:quick-panel >> text:alpha")
+	app.Settle()
+	if doc := st.Doc.GetUntracked(); doc == nil || doc.Path != needlePath {
+		t.Fatalf("opened doc = %v, want %s", doc, needlePath)
+	}
+
+	app.Key("mod+k")
+	app.Advance(100 * time.Millisecond)
+	app.Settle()
+	if !st.QuickOpen.GetUntracked() {
+		t.Fatal("command palette did not open from mod+k")
+	}
+	app.Find("id:quick-panel")
+	settled(app, func() { st.CloseQuick() })
+
+	app.Key("mod+shift+f")
+	app.Advance(100 * time.Millisecond)
+	app.Settle()
+	app.Find("id:quick-panel")
+	app.Type("id:quick-panel >> role:textbox", "needle")
+	deadline := time.Now().Add(3 * time.Second)
+	for len(st.QuickHits.GetUntracked()) == 0 && time.Now().Before(deadline) {
+		app.Advance(50 * time.Millisecond)
+		app.Settle()
+		time.Sleep(5 * time.Millisecond)
+	}
+	hits := st.QuickHits.GetUntracked()
+	if len(hits) == 0 {
+		t.Fatal("content search returned no hits")
+	}
+	if hits[0].Path != needlePath || hits[0].Line != 3 {
+		t.Fatalf("hit = %+v, want %s:3", hits[0], needlePath)
+	}
+	app.Press("text:the needle lives here")
+	app.Settle()
+	if got := st.CursorLine.GetUntracked(); got != 2 {
+		t.Fatalf("cursor line = %d, want 2", got)
 	}
 }

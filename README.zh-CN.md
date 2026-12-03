@@ -38,6 +38,8 @@ AimiMD 是一款基于 **Go** 与 **[NSGo](https://github.com/nsgo-dev/nsgo) v0.
 
 - **原生桌面质感**：无边框两栏原生窗口，支持 Windows 11 原生圆角、通栏拖拽标题栏、统一线宽的自定义窗口控制按钮、纯白浅色阅读区与中性深色主题，以及支持 `0%`–`100%` 实时透明度调节的 Windows 11 亚克力（Acrylic）半透明毛玻璃侧栏。
 - **文件夹即文库**：直接打开任意本地文件夹作为文库，提供可拖拽调宽的树形侧栏、面包屑导航与虚拟化卡片网格（展示文件夹叠页与文档首段摘要），支持新建、重命名、在资源管理器中显示及移到回收站。
+- **快速打开与全库搜索**：`Ctrl+P` 按文件名在全部已打开项目中跳转，空查询先列最近打开的文档；`Ctrl+K` 搜命令；`Ctrl+Shift+F` 搜当前项目的正文并直达命中行。
+- **图片与分享**：插入图片时自动复制到文档同级的 `assets/` 并写入相对链接；导出单文件 HTML，本地图片直接内嵌，可用浏览器打印为 PDF。
 - **阅读 / 分栏 / 仅编辑三模式**：使用 `Ctrl+\` 随时切换沉浸式阅读、左右同步分栏编辑与纯源码编辑，告别繁杂标签页干扰。
 - **舒适排版与大纲目录**：基于 Goldmark 与 Chroma 代码高亮的虚拟化分块渲染；文档左侧提供实时定位的标题大纲；支持自定义正文字号、正文列宽（`640` / `720` / `880` / 全宽）与行高（`1.6` / `1.85` / `2.1`）。
 - **内联查找与替换**：不遮挡正文的顶部内联搜索条，兼容阅读、分栏与编辑模式，支持区分大小写、全词匹配、正则表达式与仅选区搜索。
@@ -55,8 +57,8 @@ AimiMD 是一款基于 **Go** 与 **[NSGo](https://github.com/nsgo-dev/nsgo) v0.
 
 前往 [Releases 页面](https://github.com/qingbird1983/AimiMD/releases) 下载：
 
-- **安装版**：`aimimd-0.4.2-windows-x64-setup.exe`（推荐）
-- **绿色便携版**：`aimimd-0.4.2-windows-x64-portable.zip`（解压后直接运行 `AimiMD.exe`）
+- **安装版**：`aimimd-0.4.3-windows-x64-setup.exe`（推荐）
+- **绿色便携版**：`aimimd-0.4.3-windows-x64-portable.zip`（解压后直接运行 `AimiMD.exe`）
 
 ### 方式二：PowerShell 一键安装
 
@@ -73,6 +75,9 @@ irm https://github.com/qingbird1983/AimiMD/releases/latest/download/install.ps1 
 | `Ctrl+O` | 打开 Markdown 文件 |
 | `Ctrl+Shift+O` | 打开文件夹（文库） |
 | `Ctrl+N` | 新建 Markdown 文档 |
+| `Ctrl+P` | 快速打开文档 |
+| `Ctrl+K` | 命令面板 |
+| `Ctrl+Shift+F` | 全库内容搜索 |
 | `Ctrl+S` | 保存 |
 | `Ctrl+Shift+S` | 另存为… |
 | `Ctrl+\` | 循环切换视图模式（阅读 / 分栏 / 仅编辑） |

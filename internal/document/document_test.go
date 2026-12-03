@@ -177,3 +177,30 @@ func TestSameContentTouchIsNotConflict(t *testing.T) {
 		t.Errorf("ConflictCopyPath = %q", gotCopy)
 	}
 }
+
+func TestAdoptTakesWrittenFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "chosen.md")
+	data, err := Encode("# 保存到新路径\n", EncodingUTF8, LineEndingLF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	doc := &Document{Path: filepath.Join(dir, "old.md"), Text: "# 保存到新路径\n", Dirty: true}
+	if err := Adopt(doc, target, data, EncodingUTF8, LineEndingLF); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Path != target || doc.Dirty || doc.ReadOnly {
+		t.Fatalf("doc = %+v", doc)
+	}
+	if doc.Snapshot.Size != int64(len(data)) || !doc.Snapshot.Exists {
+		t.Fatalf("snapshot = %+v", doc.Snapshot)
+	}
+	changed, _, err := CheckExternalChange(target, doc.Snapshot)
+	if err != nil || changed {
+		t.Fatalf("adopted snapshot does not match disk: changed=%v err=%v", changed, err)
+	}
+}

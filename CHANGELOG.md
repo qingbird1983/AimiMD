@@ -5,6 +5,24 @@ All notable changes to AimiMD will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-03
+
+### Added
+- **Quick open**: `Ctrl+P` opens a palette with the ten most recently opened documents first, then the commands and every Markdown file in the opened projects; typing filters by name and path.
+- **Command palette**: `Ctrl+K` lists the actions that can run now, with their shortcuts, in file/view/tool/app groups.
+- **Library search**: `Ctrl+Shift+F` searches the current project's Markdown content and jumps to the matching line from the result; UTF-16 files are decoded, large files are skipped, and a search can be cancelled by typing again.
+- **Recent documents**: the File menu lists the last ten opened documents, and Settings clears that history.
+- **Reading progress**: a quiet 2pt line at the top of Read and Split views shows how far the document has been read.
+- **Insert images**: pick pictures from disk, copy them into the document's `assets/` folder with a unique name, and insert `![name](assets/name)` at the editor's caret or selection. Read mode asks for Split or Edit first; files over 10 MiB are refused.
+- **Export HTML**: write the active document as one self-contained `.html` file — styles inline, YAML front matter as the reading page's table, local pictures embedded as data URIs (up to 10 MiB total), missing or oversized pictures left as relative links. The success toast offers to show the file in Explorer.
+- `Ctrl+P`, `Ctrl+K` and `Ctrl+Shift+F` in the shortcuts dialog.
+
+### Changed
+- "Save As" adopts the file the platform already wrote instead of encoding and writing the target a second time.
+
+### Fixed
+- The expanded-folder map is bounded, so a long session no longer keeps every folder it has ever opened.
+
 ## [0.4.2] - 2026-12-03
 
 ### Fixed

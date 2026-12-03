@@ -366,6 +366,21 @@ func SettingsPage(cx *core.Scope, st *AppState) core.Node {
 									},
 								},
 							},
+							{
+								ID:    "clear-recent-docs",
+								Title: tr.MenuRecentDocs(),
+								Control: nsui.Button{
+									Text:    tr.ClearRecentDocs(),
+									Variant: nsui.ButtonOutline,
+									OnPress: func() {
+										sess := st.Session.GetUntracked()
+										sess.ClearOpened()
+										st.Session.Set(sess)
+										st.PersistSession()
+										st.QuickVersion.Update(func(n int) int { return n + 1 })
+									},
+								},
+							},
 						},
 					},
 				},

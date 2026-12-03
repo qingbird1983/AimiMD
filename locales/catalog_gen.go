@@ -57,6 +57,7 @@ var Parameters = map[string][]string{
 	"ErrMoveFile":           {"msg"},
 	"ErrDeleteFile":         {"msg"},
 	"ErrOpenWorkspace":      {"msg"},
+	"ErrInsertImage":        {"msg"},
 	"ImageUnavailable":      {"alt"},
 	"ErrOpenLink":           {"msg"},
 	"TranslateFailedBlocks": {"count"},
@@ -81,6 +82,7 @@ type Translation struct {
 	ErrMoveFile           func(msg string) string
 	ErrDeleteFile         func(msg string) string
 	ErrOpenWorkspace      func(msg string) string
+	ErrInsertImage        func(msg string) string
 	ImageUnavailable      func(alt string) string
 	ErrOpenLink           func(msg string) string
 	TranslateFailedBlocks func(count string) string
@@ -102,6 +104,27 @@ const (
 	textWindowMaximize
 	textWindowRestore
 	textWindowClose
+	textQuickOpen
+	textQuickCommandPalette
+	textSearchInLibrary
+	textMenuRecentDocs
+	textClearRecentDocs
+	textQuickPlaceholderFiles
+	textQuickPlaceholderCommands
+	textQuickPlaceholderSearch
+	textQuickEmpty
+	textQuickSearchHint
+	textQuickSearchingText
+	textQuickNoResults
+	textQuickNoWorkspace
+	textQuickTruncated
+	textQuickPartial
+	textQuickSkipped
+	textQuickRecentGroup
+	textQuickGroupFile
+	textQuickGroupView
+	textQuickGroupTools
+	textQuickGroupApp
 	textSwitchWorkspace
 	textOpenFolder
 	textOpenFile
@@ -156,6 +179,11 @@ const (
 	textRevealInExplorer
 	textCopyAsMarkdown
 	textCopiedMarkdown
+	textInsertImages
+	textInsertImagesReadOnly
+	textInsertImagesUnavailable
+	textExportHTML
+	textExportedHTML
 	textDocInfo
 	textDeleteFile
 	textDuplicateEntry
@@ -344,6 +372,27 @@ var keyOfText = [numTexts]string{
 	"windowMaximize",
 	"windowRestore",
 	"windowClose",
+	"quickOpen",
+	"quickCommandPalette",
+	"searchInLibrary",
+	"menuRecentDocs",
+	"clearRecentDocs",
+	"quickPlaceholderFiles",
+	"quickPlaceholderCommands",
+	"quickPlaceholderSearch",
+	"quickEmpty",
+	"quickSearchHint",
+	"quickSearchingText",
+	"quickNoResults",
+	"quickNoWorkspace",
+	"quickTruncated",
+	"quickPartial",
+	"quickSkipped",
+	"quickRecentGroup",
+	"quickGroupFile",
+	"quickGroupView",
+	"quickGroupTools",
+	"quickGroupApp",
 	"switchWorkspace",
 	"openFolder",
 	"openFile",
@@ -398,6 +447,11 @@ var keyOfText = [numTexts]string{
 	"revealInExplorer",
 	"copyAsMarkdown",
 	"copiedMarkdown",
+	"insertImages",
+	"insertImagesReadOnly",
+	"insertImagesUnavailable",
+	"exportHTML",
+	"exportedHTML",
 	"docInfo",
 	"deleteFile",
 	"duplicateEntry",
@@ -584,6 +638,27 @@ var textsZhHans = i18n.NewTexts(""+
 	"最大化"+
 	"还原"+
 	"关闭"+
+	"快速打开"+
+	"命令面板"+
+	"在库中搜索"+
+	"最近打开"+
+	"清空最近打开"+
+	"输入文件名，Enter 打开"+
+	"输入命令"+
+	"搜索当前项目的内容"+
+	"没有匹配的文件或命令"+
+	"输入关键词搜索当前项目"+
+	"正在搜索…"+
+	"没有找到匹配的内容"+
+	"打开一个文件夹后才能搜索"+
+	"结果过多，只显示前 300 条"+
+	"搜索未完成，结果可能不完整"+
+	"已跳过大文件"+
+	"最近打开"+
+	"文件"+
+	"视图"+
+	"工具"+
+	"应用"+
 	"切换文库"+
 	"打开文件夹"+
 	"打开文件"+
@@ -638,6 +713,11 @@ var textsZhHans = i18n.NewTexts(""+
 	"在资源管理器中显示"+
 	"复制为 Markdown"+
 	"已复制 Markdown 原文"+
+	"插入图片…"+
+	"切换到编辑或分栏后插入图片"+
+	"当前文档为只读，不能插入图片"+
+	"导出 HTML…"+
+	"已导出 HTML"+
 	"文档信息"+
 	"移到回收站"+
 	"创建副本"+
@@ -822,6 +902,27 @@ var textsZhHans = i18n.NewTexts(""+
 		6,
 		6,
 		12,
+		12,
+		15,
+		12,
+		18,
+		30,
+		12,
+		27,
+		30,
+		33,
+		15,
+		27,
+		36,
+		35,
+		39,
+		18,
+		12,
+		6,
+		6,
+		6,
+		6,
+		12,
 		15,
 		12,
 		12,
@@ -875,6 +976,11 @@ var textsZhHans = i18n.NewTexts(""+
 		27,
 		18,
 		25,
+		15,
+		39,
+		42,
+		14,
+		14,
 		12,
 		15,
 		12,
@@ -1061,6 +1167,27 @@ var textsEn = i18n.NewTexts(""+
 	"Maximize"+
 	"Restore"+
 	"Close"+
+	"Quick open"+
+	"Command palette"+
+	"Search in library"+
+	"Recent documents"+
+	"Clear recent documents"+
+	"Type a file name, Enter to open"+
+	"Type a command"+
+	"Search the current project"+
+	"No matching files or commands"+
+	"Type a keyword to search this project"+
+	"Searching…"+
+	"No matches found"+
+	"Open a folder to search"+
+	"Too many matches; showing the first 300"+
+	"Search stopped early; results may be incomplete"+
+	"Large files were skipped"+
+	"Recently opened"+
+	"File"+
+	"View"+
+	"Tools"+
+	"App"+
 	"Switch library"+
 	"Open folder"+
 	"Open file"+
@@ -1115,6 +1242,11 @@ var textsEn = i18n.NewTexts(""+
 	"Show in Explorer"+
 	"Copy as Markdown"+
 	"Copied Markdown source"+
+	"Insert images…"+
+	"Switch to Edit or Split to insert images"+
+	"This document is read-only"+
+	"Export HTML…"+
+	"HTML exported"+
 	"Document info"+
 	"Move to Trash"+
 	"Duplicate"+
@@ -1298,6 +1430,27 @@ var textsEn = i18n.NewTexts(""+
 		8,
 		7,
 		5,
+		10,
+		15,
+		17,
+		16,
+		22,
+		31,
+		14,
+		26,
+		29,
+		37,
+		12,
+		16,
+		23,
+		39,
+		47,
+		24,
+		15,
+		4,
+		4,
+		5,
+		3,
 		14,
 		11,
 		9,
@@ -1352,6 +1505,11 @@ var textsEn = i18n.NewTexts(""+
 		16,
 		16,
 		22,
+		16,
+		40,
+		26,
+		14,
+		13,
 		13,
 		13,
 		9,
@@ -1617,6 +1775,9 @@ func Supply(lang string, t Translation) {
 	if t.ErrOpenWorkspace != nil {
 		s.ErrOpenWorkspace = t.ErrOpenWorkspace
 	}
+	if t.ErrInsertImage != nil {
+		s.ErrInsertImage = t.ErrInsertImage
+	}
 	if t.ImageUnavailable != nil {
 		s.ImageUnavailable = t.ImageUnavailable
 	}
@@ -1722,6 +1883,155 @@ func WindowClose(cx *core.Scope) string { return For(cx).WindowClose() }
 
 // WindowClose is the package's WindowClose in the language of msgs.
 func (msgs Messages) WindowClose() string { return msgs.text(textWindowClose) }
+
+// QuickOpen says "快速打开"
+// in the language the app shows under cx.
+func QuickOpen(cx *core.Scope) string { return For(cx).QuickOpen() }
+
+// QuickOpen is the package's QuickOpen in the language of msgs.
+func (msgs Messages) QuickOpen() string { return msgs.text(textQuickOpen) }
+
+// QuickCommandPalette says "命令面板"
+// in the language the app shows under cx.
+func QuickCommandPalette(cx *core.Scope) string { return For(cx).QuickCommandPalette() }
+
+// QuickCommandPalette is the package's QuickCommandPalette in the language of msgs.
+func (msgs Messages) QuickCommandPalette() string { return msgs.text(textQuickCommandPalette) }
+
+// SearchInLibrary says "在库中搜索"
+// in the language the app shows under cx.
+func SearchInLibrary(cx *core.Scope) string { return For(cx).SearchInLibrary() }
+
+// SearchInLibrary is the package's SearchInLibrary in the language of msgs.
+func (msgs Messages) SearchInLibrary() string { return msgs.text(textSearchInLibrary) }
+
+// MenuRecentDocs says "最近打开"
+// in the language the app shows under cx.
+func MenuRecentDocs(cx *core.Scope) string { return For(cx).MenuRecentDocs() }
+
+// MenuRecentDocs is the package's MenuRecentDocs in the language of msgs.
+func (msgs Messages) MenuRecentDocs() string { return msgs.text(textMenuRecentDocs) }
+
+// ClearRecentDocs says "清空最近打开"
+// in the language the app shows under cx.
+func ClearRecentDocs(cx *core.Scope) string { return For(cx).ClearRecentDocs() }
+
+// ClearRecentDocs is the package's ClearRecentDocs in the language of msgs.
+func (msgs Messages) ClearRecentDocs() string { return msgs.text(textClearRecentDocs) }
+
+// QuickPlaceholderFiles says "输入文件名，Enter 打开"
+// in the language the app shows under cx.
+func QuickPlaceholderFiles(cx *core.Scope) string { return For(cx).QuickPlaceholderFiles() }
+
+// QuickPlaceholderFiles is the package's QuickPlaceholderFiles in the language of msgs.
+func (msgs Messages) QuickPlaceholderFiles() string { return msgs.text(textQuickPlaceholderFiles) }
+
+// QuickPlaceholderCommands says "输入命令"
+// in the language the app shows under cx.
+func QuickPlaceholderCommands(cx *core.Scope) string { return For(cx).QuickPlaceholderCommands() }
+
+// QuickPlaceholderCommands is the package's QuickPlaceholderCommands in the language of msgs.
+func (msgs Messages) QuickPlaceholderCommands() string {
+	return msgs.text(textQuickPlaceholderCommands)
+}
+
+// QuickPlaceholderSearch says "搜索当前项目的内容"
+// in the language the app shows under cx.
+func QuickPlaceholderSearch(cx *core.Scope) string { return For(cx).QuickPlaceholderSearch() }
+
+// QuickPlaceholderSearch is the package's QuickPlaceholderSearch in the language of msgs.
+func (msgs Messages) QuickPlaceholderSearch() string { return msgs.text(textQuickPlaceholderSearch) }
+
+// QuickEmpty says "没有匹配的文件或命令"
+// in the language the app shows under cx.
+func QuickEmpty(cx *core.Scope) string { return For(cx).QuickEmpty() }
+
+// QuickEmpty is the package's QuickEmpty in the language of msgs.
+func (msgs Messages) QuickEmpty() string { return msgs.text(textQuickEmpty) }
+
+// QuickSearchHint says "输入关键词搜索当前项目"
+// in the language the app shows under cx.
+func QuickSearchHint(cx *core.Scope) string { return For(cx).QuickSearchHint() }
+
+// QuickSearchHint is the package's QuickSearchHint in the language of msgs.
+func (msgs Messages) QuickSearchHint() string { return msgs.text(textQuickSearchHint) }
+
+// QuickSearchingText says "正在搜索…"
+// in the language the app shows under cx.
+func QuickSearchingText(cx *core.Scope) string { return For(cx).QuickSearchingText() }
+
+// QuickSearchingText is the package's QuickSearchingText in the language of msgs.
+func (msgs Messages) QuickSearchingText() string { return msgs.text(textQuickSearchingText) }
+
+// QuickNoResults says "没有找到匹配的内容"
+// in the language the app shows under cx.
+func QuickNoResults(cx *core.Scope) string { return For(cx).QuickNoResults() }
+
+// QuickNoResults is the package's QuickNoResults in the language of msgs.
+func (msgs Messages) QuickNoResults() string { return msgs.text(textQuickNoResults) }
+
+// QuickNoWorkspace says "打开一个文件夹后才能搜索"
+// in the language the app shows under cx.
+func QuickNoWorkspace(cx *core.Scope) string { return For(cx).QuickNoWorkspace() }
+
+// QuickNoWorkspace is the package's QuickNoWorkspace in the language of msgs.
+func (msgs Messages) QuickNoWorkspace() string { return msgs.text(textQuickNoWorkspace) }
+
+// QuickTruncated says "结果过多，只显示前 300 条"
+// in the language the app shows under cx.
+func QuickTruncated(cx *core.Scope) string { return For(cx).QuickTruncated() }
+
+// QuickTruncated is the package's QuickTruncated in the language of msgs.
+func (msgs Messages) QuickTruncated() string { return msgs.text(textQuickTruncated) }
+
+// QuickPartial says "搜索未完成，结果可能不完整"
+// in the language the app shows under cx.
+func QuickPartial(cx *core.Scope) string { return For(cx).QuickPartial() }
+
+// QuickPartial is the package's QuickPartial in the language of msgs.
+func (msgs Messages) QuickPartial() string { return msgs.text(textQuickPartial) }
+
+// QuickSkipped says "已跳过大文件"
+// in the language the app shows under cx.
+func QuickSkipped(cx *core.Scope) string { return For(cx).QuickSkipped() }
+
+// QuickSkipped is the package's QuickSkipped in the language of msgs.
+func (msgs Messages) QuickSkipped() string { return msgs.text(textQuickSkipped) }
+
+// QuickRecentGroup says "最近打开"
+// in the language the app shows under cx.
+func QuickRecentGroup(cx *core.Scope) string { return For(cx).QuickRecentGroup() }
+
+// QuickRecentGroup is the package's QuickRecentGroup in the language of msgs.
+func (msgs Messages) QuickRecentGroup() string { return msgs.text(textQuickRecentGroup) }
+
+// QuickGroupFile says "文件"
+// in the language the app shows under cx.
+func QuickGroupFile(cx *core.Scope) string { return For(cx).QuickGroupFile() }
+
+// QuickGroupFile is the package's QuickGroupFile in the language of msgs.
+func (msgs Messages) QuickGroupFile() string { return msgs.text(textQuickGroupFile) }
+
+// QuickGroupView says "视图"
+// in the language the app shows under cx.
+func QuickGroupView(cx *core.Scope) string { return For(cx).QuickGroupView() }
+
+// QuickGroupView is the package's QuickGroupView in the language of msgs.
+func (msgs Messages) QuickGroupView() string { return msgs.text(textQuickGroupView) }
+
+// QuickGroupTools says "工具"
+// in the language the app shows under cx.
+func QuickGroupTools(cx *core.Scope) string { return For(cx).QuickGroupTools() }
+
+// QuickGroupTools is the package's QuickGroupTools in the language of msgs.
+func (msgs Messages) QuickGroupTools() string { return msgs.text(textQuickGroupTools) }
+
+// QuickGroupApp says "应用"
+// in the language the app shows under cx.
+func QuickGroupApp(cx *core.Scope) string { return For(cx).QuickGroupApp() }
+
+// QuickGroupApp is the package's QuickGroupApp in the language of msgs.
+func (msgs Messages) QuickGroupApp() string { return msgs.text(textQuickGroupApp) }
 
 // SwitchWorkspace says "切换文库"
 // in the language the app shows under cx.
@@ -2147,6 +2457,41 @@ func CopiedMarkdown(cx *core.Scope) string { return For(cx).CopiedMarkdown() }
 
 // CopiedMarkdown is the package's CopiedMarkdown in the language of msgs.
 func (msgs Messages) CopiedMarkdown() string { return msgs.text(textCopiedMarkdown) }
+
+// InsertImages says "插入图片…"
+// in the language the app shows under cx.
+func InsertImages(cx *core.Scope) string { return For(cx).InsertImages() }
+
+// InsertImages is the package's InsertImages in the language of msgs.
+func (msgs Messages) InsertImages() string { return msgs.text(textInsertImages) }
+
+// InsertImagesReadOnly says "切换到编辑或分栏后插入图片"
+// in the language the app shows under cx.
+func InsertImagesReadOnly(cx *core.Scope) string { return For(cx).InsertImagesReadOnly() }
+
+// InsertImagesReadOnly is the package's InsertImagesReadOnly in the language of msgs.
+func (msgs Messages) InsertImagesReadOnly() string { return msgs.text(textInsertImagesReadOnly) }
+
+// InsertImagesUnavailable says "当前文档为只读，不能插入图片"
+// in the language the app shows under cx.
+func InsertImagesUnavailable(cx *core.Scope) string { return For(cx).InsertImagesUnavailable() }
+
+// InsertImagesUnavailable is the package's InsertImagesUnavailable in the language of msgs.
+func (msgs Messages) InsertImagesUnavailable() string { return msgs.text(textInsertImagesUnavailable) }
+
+// ExportHTML says "导出 HTML…"
+// in the language the app shows under cx.
+func ExportHTML(cx *core.Scope) string { return For(cx).ExportHTML() }
+
+// ExportHTML is the package's ExportHTML in the language of msgs.
+func (msgs Messages) ExportHTML() string { return msgs.text(textExportHTML) }
+
+// ExportedHTML says "已导出 HTML"
+// in the language the app shows under cx.
+func ExportedHTML(cx *core.Scope) string { return For(cx).ExportedHTML() }
+
+// ExportedHTML is the package's ExportedHTML in the language of msgs.
+func (msgs Messages) ExportedHTML() string { return msgs.text(textExportedHTML) }
 
 // DocInfo says "文档信息"
 // in the language the app shows under cx.
@@ -2935,6 +3280,28 @@ func ErrAlreadyExists(cx *core.Scope) string { return For(cx).ErrAlreadyExists()
 
 // ErrAlreadyExists is the package's ErrAlreadyExists in the language of msgs.
 func (msgs Messages) ErrAlreadyExists() string { return msgs.text(textErrAlreadyExists) }
+
+// ErrInsertImage says "插入图片失败：{msg}"
+// in the language the app shows under cx.
+func ErrInsertImage(cx *core.Scope, msg string) string { return For(cx).ErrInsertImage(msg) }
+
+// ErrInsertImage is the package's ErrInsertImage in the language of msgs.
+func (msgs Messages) ErrInsertImage(msg string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ErrInsertImage(msg))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ErrInsertImage; f != nil {
+			return f(msg)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "插入图片失败：" + msgs.arg(msg)
+		case "en":
+			return "Failed to insert image: " + msg
+		}
+	}
+}
 
 // SettingsTitle says "设置"
 // in the language the app shows under cx.

@@ -302,6 +302,37 @@ func SaveAs(doc *Document, newPath string) error {
 	return nil
 }
 
+// Adopt points doc at newPath after the caller already wrote data there, so a
+// save that let the platform write the bytes need not write them twice.
+func Adopt(doc *Document, newPath string, data []byte, enc Encoding, eol LineEnding) error {
+	if newPath == "" {
+		return ErrNoPath
+	}
+	if enc == EncodingUnsupported || enc == "" {
+		enc = EncodingUTF8
+	}
+	if eol == "" {
+		eol = LineEndingLF
+	}
+	info, err := os.Stat(newPath)
+	if err != nil {
+		return err
+	}
+	doc.Path = newPath
+	doc.Encoding = enc
+	doc.LineEnding = eol
+	doc.ReadOnly = false
+	doc.Dirty = false
+	doc.ExternalChanged = false
+	doc.Snapshot = DiskSnapshot{
+		Exists:  true,
+		ModTime: info.ModTime(),
+		Size:    info.Size(),
+		Hash:    sha256.Sum256(data),
+	}
+	return nil
+}
+
 // Reload discards in-memory edits and refreshes doc from disk.
 func Reload(doc *Document) error {
 	fresh, err := Open(doc.Path)

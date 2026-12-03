@@ -38,6 +38,8 @@ AimiMD is a fast, distraction-free desktop Markdown reader and editor built with
 
 - **Native Desktop Craftsmanship**: Frameless two-pane desktop window with Windows 11 rounded corners, full-width draggable title bar, custom icon-matched window controls, pure-white light reading canvas, neutral dark theme, and translucent Windows 11 Acrylic sidebar with a real-time transparency slider (`0%`–`100%`).
 - **Folder-as-Library**: Open any local folder as a workspace. Browse via a resizable file tree, breadcrumb bar, or virtualized card grid with document previews and folder sleeves. Create, rename, reveal in Explorer, or move items to the Recycle Bin directly.
+- **Quick Open & Library Search**: `Ctrl+P` jumps to a document by name across all opened projects, with the ten most recent documents first; `Ctrl+K` runs commands; `Ctrl+Shift+F` searches the current project's content and opens the matching line.
+- **Images & Sharing**: inserting a picture copies it into the document's `assets/` folder and writes a relative link; exporting HTML produces one self-contained file with local pictures embedded, ready to print to PDF from a browser.
 - **Read / Split / Edit Modes**: Switch cleanly between calm full-width reading, side-by-side editing with live preview, and source-only editing (`Ctrl+\`) without tab clutter.
 - **Readable Typography & Outline**: Virtualized Goldmark + Chroma syntax-highlighted preview, left heading outline with active section indicator, and customizable font size, column width (`640` / `720` / `880` / Full), and line height (`1.6` / `1.85` / `2.1`).
 - **Inline Find & Replace**: Non-overlapping search strip across Read, Split, and Edit modes supporting case sensitivity, whole-word, regular expressions, and selection-only search.
@@ -55,8 +57,8 @@ AimiMD is a fast, distraction-free desktop Markdown reader and editor built with
 
 Download from the [Releases](https://github.com/qingbird1983/AimiMD/releases) page:
 
-- **Installer**: `aimimd-0.4.2-windows-x64-setup.exe` (recommended)
-- **Portable Archive**: `aimimd-0.4.2-windows-x64-portable.zip` (unzip and run `AimiMD.exe`)
+- **Installer**: `aimimd-0.4.3-windows-x64-setup.exe` (recommended)
+- **Portable Archive**: `aimimd-0.4.3-windows-x64-portable.zip` (unzip and run `AimiMD.exe`)
 
 ### Option 2: PowerShell One-Liner
 
@@ -73,6 +75,9 @@ irm https://github.com/qingbird1983/AimiMD/releases/latest/download/install.ps1 
 | `Ctrl+O` | Open Markdown file |
 | `Ctrl+Shift+O` | Open folder (library) |
 | `Ctrl+N` | New Markdown document |
+| `Ctrl+P` | Quick open a document |
+| `Ctrl+K` | Command palette |
+| `Ctrl+Shift+F` | Search the library's content |
 | `Ctrl+S` | Save |
 | `Ctrl+Shift+S` | Save as… |
 | `Ctrl+\` | Cycle view mode (Read / Split / Edit) |

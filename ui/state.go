@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	beditor "github.com/nsgo-dev/nsgo/base/editor"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
@@ -21,6 +22,7 @@ import (
 
 	"aimimd/internal/document"
 	"aimimd/internal/markdown"
+	"aimimd/internal/search"
 	"aimimd/internal/session"
 	"aimimd/internal/translate"
 	"aimimd/internal/workspace"
@@ -132,6 +134,23 @@ type AppState struct {
 	MenuRevision  *core.Signal[int]
 	Toaster       *nsui.Toaster
 
+	// Quick open: files, commands, and full-text search in one dialog.
+	QuickOpen      *core.Signal[bool]
+	QuickMode      *core.Signal[quickMode]
+	QuickQuery     *core.Signal[string]
+	QuickVersion   *core.Signal[int]
+	QuickHits      *core.Signal[[]search.Match]
+	QuickSearching *core.Signal[bool]
+	QuickNote      *core.Signal[string]
+	QuickRef       base.CommandRef
+	quickSeq       int64
+	quickCancel    context.CancelFunc
+	quickStopTimer func() bool
+	quickData      *quickPanelData
+	quickDataVer   int
+	pendingJump    string
+	pendingLine    int
+
 	// Sidebar resize handle: pointer state for the 2×20 grip.
 	ResizeHot      *core.Signal[bool]
 	ResizeDragging *core.Signal[bool]
@@ -237,6 +256,13 @@ func NewAppState(cx *core.Scope) *AppState {
 		SettingsQuery:      core.NewSignal(cx, ""),
 		MenuRevision:       core.NewSignal(cx, 0),
 		Toaster:            nsui.NewToaster(cx),
+		QuickOpen:          core.NewSignal(cx, false),
+		QuickMode:          core.NewSignal(cx, quickFiles),
+		QuickQuery:         core.NewSignal(cx, ""),
+		QuickVersion:       core.NewSignal(cx, 0),
+		QuickHits:          core.NewSignalFunc(cx, []search.Match(nil), func(a, b []search.Match) bool { return false }),
+		QuickSearching:     core.NewSignal(cx, false),
+		QuickNote:          core.NewSignal(cx, ""),
 		ResizeHot:          core.NewSignal(cx, false),
 		ResizeDragging:     core.NewSignal(cx, false),
 		ResizeY:            core.NewSignal(cx, float64(0)),
@@ -798,6 +824,11 @@ func (st *AppState) OpenDocument(path string) {
 	st.cancelWorkspaceOpen()
 	clean := filepath.Clean(path)
 	if cur := st.Doc.GetUntracked(); cur != nil && strings.EqualFold(filepath.Clean(cur.Path), clean) && st.Page.GetUntracked() == PageDocument {
+		if st.pendingJump != "" && strings.EqualFold(filepath.Clean(st.pendingJump), clean) {
+			line := st.pendingLine
+			st.pendingJump = ""
+			st.jumpToBlock(st.DocIndex.GetUntracked().BlockForLine(line), line)
+		}
 		return
 	}
 	st.BeforeLeaveDoc(func() {
@@ -811,6 +842,7 @@ func (st *AppState) openDocumentImmediate(path string) {
 	doc, err := document.Open(path)
 	if err != nil {
 		st.navRestore = nil
+		st.pendingJump = ""
 		st.ShowError(locales.For(st.CX).ErrOpenFile(err.Error()))
 		return
 	}
@@ -828,6 +860,11 @@ func (st *AppState) openDocumentImmediate(path string) {
 	if r := st.navRestore; r != nil && strings.EqualFold(filepath.Clean(r.Path), filepath.Clean(path)) {
 		pos = session.DocPosition{TopBlock: r.TopBlock, CursorLine: r.CursorLine}
 		st.navRestore = nil
+	}
+	if st.pendingJump != "" && strings.EqualFold(filepath.Clean(st.pendingJump), filepath.Clean(path)) {
+		line := max(0, st.pendingLine)
+		st.pendingJump = ""
+		pos = session.DocPosition{TopBlock: max(0, idx.BlockForLine(line)), CursorLine: line}
 	}
 	// The notes row is one past the last block, so it is a valid reading
 	// position when the document has footnotes.
@@ -1029,7 +1066,7 @@ func (st *AppState) SaveAsDialog() {
 		if !saved || chosenPath == "" {
 			return
 		}
-		if err := document.SaveAs(doc, chosenPath); err != nil {
+		if err := document.Adopt(doc, chosenPath, data, enc, doc.LineEnding); err != nil {
 			st.ShowError(locales.For(st.CX).ErrSaveFile(err.Error()))
 			return
 		}
@@ -1506,6 +1543,15 @@ func (st *AppState) ToggleDir(path string) {
 		next[k] = v
 	}
 	next[key] = !cur[key]
+	// Only paths ever expanded stay here; drop the collapsed ones once the
+	// session has seen a very large tree.
+	if len(next) > maxExpandedDirs {
+		for k, v := range next {
+			if !v {
+				delete(next, k)
+			}
+		}
+	}
 	st.ExpandedDirs.Set(next)
 }
 

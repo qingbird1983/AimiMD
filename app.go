@@ -4,6 +4,7 @@ package main
 import (
 	_ "embed"
 	"os"
+	"path/filepath"
 
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
@@ -66,6 +67,9 @@ func bindShortcuts(cx *core.Scope, st *appui.AppState) {
 	cx.OnKeyWith("shift+f3", always, st.FindPrev)
 	cx.OnKeyWith(`mod+\`, always, st.CycleViewMode)
 	cx.OnKeyWith("mod+t", always, st.RequestTranslate)
+	cx.OnKeyWith("mod+p", always, st.OpenQuickFiles)
+	cx.OnKeyWith("mod+k", always, st.OpenQuickCommands)
+	cx.OnKeyWith("mod+shift+f", always, st.OpenQuickSearch)
 	cx.OnKeyWith("mod+,", always, func() {
 		if st.Page.GetUntracked() == appui.PageSettings {
 			st.CloseSettings()
@@ -95,54 +99,86 @@ func bindApplicationMenu(cx *core.Scope, st *appui.AppState) {
 		dirty := st.DocDirty.Get()
 		readOnly := st.DocReadOnly.Get()
 		s := st.Settings.Get()
+		_ = st.Session.Get()
 		canUndo := hasDoc && st.EditorRef.CanUndo()
 		canRedo := hasDoc && st.EditorRef.CanRedo()
+
+		recentMenu := desktop.MenuItem{Label: tr.MenuRecentDocs()}
+		if recent := st.RecentDocuments(10); len(recent) > 0 {
+			recentMenu.Items = make([]desktop.MenuItem, 0, len(recent))
+			for _, p := range recent {
+				path := p
+				recentMenu.Items = append(recentMenu.Items, desktop.MenuItem{
+					Label:    filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path),
+					OnSelect: func() { st.OpenDocumentFromUser(path) },
+				})
+			}
+		}
+
+		fileItems := []desktop.MenuItem{
+			{
+				Label:    tr.NewFile(),
+				Shortcut: "mod+n",
+				Disabled: st.Workspace.Get() == nil,
+				OnSelect: func() { st.OpenPromptNewFile("") },
+			},
+			{
+				Label:    tr.OpenFile(),
+				Shortcut: "mod+o",
+				OnSelect: st.PickFileDialog,
+			},
+			{
+				Label:    tr.OpenFolder(),
+				Shortcut: "mod+shift+o",
+				OnSelect: st.PickWorkspaceDialog,
+			},
+			{Separator: true},
+			{
+				Label:    tr.QuickOpen(),
+				Shortcut: "mod+p",
+				OnSelect: st.OpenQuickFiles,
+			},
+			{
+				Label:    tr.SearchInLibrary(),
+				Shortcut: "mod+shift+f",
+				Disabled: st.Workspace.Get() == nil,
+				OnSelect: st.OpenQuickSearch,
+			},
+		}
+		if len(recentMenu.Items) > 0 {
+			fileItems = append(fileItems, recentMenu)
+		}
+		fileItems = append(fileItems,
+			desktop.MenuItem{Separator: true},
+			desktop.MenuItem{
+				Label:    tr.MenuSave(),
+				Shortcut: "mod+s",
+				Disabled: !hasDoc || !dirty || readOnly,
+				OnSelect: func() { st.SaveCurrent(false) },
+			},
+			desktop.MenuItem{
+				Label:    tr.MenuSaveAs(),
+				Shortcut: "mod+shift+s",
+				Disabled: !hasDoc,
+				OnSelect: st.SaveAsDialog,
+			},
+			desktop.MenuItem{Separator: true},
+			desktop.MenuItem{
+				Label:    tr.MenuSettings(),
+				Shortcut: "mod+,",
+				OnSelect: st.OpenSettings,
+			},
+			desktop.MenuItem{Separator: true},
+			desktop.MenuItem{
+				Label: tr.MenuQuit(),
+				Role:  desktop.MenuQuit,
+			},
+		)
 
 		desktop.SetApplicationMenu(cx, []desktop.MenuItem{
 			{
 				Label: tr.MenuFile(),
-				Items: []desktop.MenuItem{
-					{
-						Label:    tr.NewFile(),
-						Shortcut: "mod+n",
-						Disabled: st.Workspace.Get() == nil,
-						OnSelect: func() { st.OpenPromptNewFile("") },
-					},
-					{
-						Label:    tr.OpenFile(),
-						Shortcut: "mod+o",
-						OnSelect: st.PickFileDialog,
-					},
-					{
-						Label:    tr.OpenFolder(),
-						Shortcut: "mod+shift+o",
-						OnSelect: st.PickWorkspaceDialog,
-					},
-					{Separator: true},
-					{
-						Label:    tr.MenuSave(),
-						Shortcut: "mod+s",
-						Disabled: !hasDoc || !dirty || readOnly,
-						OnSelect: func() { st.SaveCurrent(false) },
-					},
-					{
-						Label:    tr.MenuSaveAs(),
-						Shortcut: "mod+shift+s",
-						Disabled: !hasDoc,
-						OnSelect: st.SaveAsDialog,
-					},
-					{Separator: true},
-					{
-						Label:    tr.MenuSettings(),
-						Shortcut: "mod+,",
-						OnSelect: st.OpenSettings,
-					},
-					{Separator: true},
-					{
-						Label: tr.MenuQuit(),
-						Role:  desktop.MenuQuit,
-					},
-				},
+				Items: fileItems,
 			},
 			{
 				Label: tr.MenuEdit(),

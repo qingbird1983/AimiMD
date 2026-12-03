@@ -352,6 +352,11 @@ func (s *Session) DocumentOpened(path string) (int64, bool) {
 	return at, ok
 }
 
+// ClearOpened forgets every recorded document opening time.
+func (s *Session) ClearOpened() {
+	s.Opened = make(map[string]int64)
+}
+
 // trimOpened keeps the limit most recently opened entries.
 func trimOpened(m map[string]int64, limit int) {
 	type entry struct {

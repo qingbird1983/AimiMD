@@ -23,6 +23,8 @@ const (
 	sidebarMinWidth     core.Points = 220
 	sidebarMaxWidth     core.Points = 420
 	sidebarDefaultWidth core.Points = 260
+	// maxExpandedDirs bounds the session's expanded-folder map.
+	maxExpandedDirs = 4096
 )
 
 // Shell renders AimiMD's frameless two-pane desktop window with:
@@ -69,6 +71,10 @@ func Shell(cx *core.Scope, st *AppState) core.Node {
 			conflictDialog(cx, st),
 			docInfoDialog(cx, st),
 			shortcutsDialog(cx, st),
+			core.Show{
+				When: st.QuickOpen.Get,
+				Then: func(cx *core.Scope) core.Node { return QuickDialog(cx, st) },
+			},
 			// The toast overlay spans the window even while empty. Keeping it
 			// off the title bar leaves the native drag hit test to the shell.
 			nsui.Toasts{Toaster: st.Toaster, Placement: nsui.ToastBottom, TestID: "app-toasts"},
@@ -755,6 +761,44 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 		},
 	}
 
+	readingProgress := core.Show{
+		When: func() bool { return st.Settings.Get().ViewMode != session.ViewEdit },
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				TestID: "reading-progress",
+				Style: core.Style{
+					Height:     core.Pt(2),
+					FlexShrink: core.Shrink(0),
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Height:     core.Pt(2),
+						FlexShrink: core.Shrink(0),
+						Background: nsui.Alpha(colors.Text(), 0.06),
+					}
+				},
+				Children: []core.Node{
+					core.View{
+						StyleFunc: func() core.Style {
+							blocks := len(st.DocIndex.Get().Blocks)
+							top := st.TopBlock.Get()
+							p := 0.0
+							if blocks > 1 {
+								p = float64(top) / float64(blocks-1)
+							}
+							p = math.Min(1, math.Max(0, p))
+							return core.Style{
+								Height:     core.Pct(100),
+								Width:      core.Pct(float32(p * 100)),
+								Background: nsui.Alpha(colors.Text(), 0.18),
+							}
+						},
+					},
+				},
+			}
+		},
+	}
+
 	bodyArea := core.View{
 		TestID: "doc-body",
 		Style: core.Style{
@@ -842,6 +886,7 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 			readOnlyBanner,
 			externalBanner,
 			FindBar(cx, st),
+			readingProgress,
 			bodyArea,
 			StatusBar(cx, st),
 			core.Show{
@@ -935,6 +980,18 @@ func moreDocumentMenu(cx *core.Scope, st *AppState) core.Node {
 				TextFunc: func() string { return locales.CopyAsMarkdown(cx) },
 				Icon:     lucide.Copy,
 				OnSelect: st.CopyMarkdown,
+			},
+			nsui.MenuItem{
+				TestID:   "menu-insert-images",
+				TextFunc: func() string { return locales.InsertImages(cx) },
+				Icon:     lucide.ImagePlus,
+				OnSelect: st.InsertImages,
+			},
+			nsui.MenuItem{
+				TestID:   "menu-export-html",
+				TextFunc: func() string { return locales.ExportHTML(cx) },
+				Icon:     lucide.FileDown,
+				OnSelect: st.ExportHTML,
 			},
 			nsui.MenuItem{
 				TestID:   "menu-doc-info",
@@ -1291,6 +1348,9 @@ func shortcutsDialog(cx *core.Scope, st *AppState) core.Node {
 					shortcutRow("Ctrl+O", func() string { return locales.OpenFile(cx) }),
 					shortcutRow("Ctrl+Shift+O", func() string { return locales.OpenFolder(cx) }),
 					shortcutRow("Ctrl+N", func() string { return locales.NewFile(cx) }),
+					shortcutRow("Ctrl+P", func() string { return locales.QuickOpen(cx) }),
+					shortcutRow("Ctrl+K", func() string { return locales.QuickCommandPalette(cx) }),
+					shortcutRow("Ctrl+Shift+F", func() string { return locales.SearchInLibrary(cx) }),
 					shortcutRow("Ctrl+S", func() string { return locales.MenuSave(cx) }),
 					shortcutRow("Ctrl+\\", func() string { return locales.MenuCycleView(cx) }),
 					shortcutRow("Alt+←", func() string { return locales.BackToParent(cx) }),
