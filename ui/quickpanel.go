@@ -92,7 +92,7 @@ func QuickDialog(cx *core.Scope, st *AppState) core.Node {
 			Placeholder:   placeholder,
 			SearchLabel:   placeholder,
 			Label:         placeholder,
-			Empty:         tr.QuickEmpty(),
+			EmptyText:     tr.QuickEmpty(),
 			Ref:           &st.QuickRef,
 			OnSelect:      st.selectQuickItem,
 			OnCancel:      st.CloseQuick,

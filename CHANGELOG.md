@@ -5,6 +5,15 @@ All notable changes to AimiMD will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.4] - 2026-12-07
+
+### Changed
+- **Reading progress ring**: the 2pt bar that sat under the top bar in Read and Split views is now a small ring with a percentage at the top bar's right end, next to the window buttons, so the frameless top bar reads as one strip again. Edit mode still hides it.
+- **NSGo 0.5.0**: the framework upgrades from the 0.4.1 nightly to NSGo 0.5.0 — mouse-wheel notches glide smoothly on Windows, and a dialog closes on the first Escape even when a field inside holds the focus. Formulas and Mermaid diagrams now render through NSGo's own formula and diagram modules with the same look.
+
+### Fixed
+- Mermaid blocks whose info string carries parameters (such as <code>```mermaid title=x</code>) render as diagrams instead of falling back to code highlighting.
+
 ## [0.4.3] - 2026-12-03
 
 ### Added

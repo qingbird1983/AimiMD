@@ -24,7 +24,8 @@ const (
 )
 
 // Shell renders AimiMD's frameless two-pane desktop window with:
-//   - a shared Chrome/Acrylic backdrop and hidden system title bar (48pt caption area)
+//   - a shared Chrome/Acrylic backdrop and hidden system title bar (48pt caption area;
+//     the 0.5.0 launch option doesn't reach the Windows main window, so this stays runtime-set)
 //   - a full-height left sidebar (file tree in main view, category nav in Settings)
 //   - a clean edge-to-edge right content pane separated by a 1px hairline divider
 //   - full-width 48pt draggable top areas supporting left-drag window move and double-click maximize
@@ -537,6 +538,9 @@ func mainShell(cx *core.Scope, st *AppState) core.Node {
 								},
 							}.render(cx),
 							moreDocumentMenu(cx, st),
+							// Reading progress as a small ring with a percentage,
+							// replacing the bar that used to sit under the header.
+							readingRing(cx, st),
 						},
 					}
 				},

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base/diagram"
-	"github.com/nsgo-dev/nsgo/base/formula"
+	diagram "github.com/nsgo-dev/nsgo-diagram"
+	formula "github.com/nsgo-dev/nsgo-formula"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
@@ -333,7 +333,10 @@ func previewPane(cx *core.Scope, st *AppState,
 							Selectable:  true,
 							OpenLinks:   false,
 							OnLinkPress: func(e textview.LinkPressEvent) { st.HandleLink(e.URL) },
-							RenderMath:  formula.RenderMath,
+							// formula.Plugin renders inline math; diagram.Plugin catches
+							// mermaid blocks whose info string carries parameters, which
+							// the row-level isDiagram check does not match.
+							Plugins: []textview.Plugin{formula.Plugin(), diagram.Plugin()},
 							RenderImage: func(cx *core.Scope, im textview.Image) core.Node {
 								return st.renderImage(cx, im)
 							},

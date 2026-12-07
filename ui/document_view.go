@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"math"
-
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -114,44 +112,6 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 		},
 	}
 
-	readingProgress := core.Show{
-		When: func() bool { return st.Settings.Get().ViewMode != session.ViewEdit },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				TestID: "reading-progress",
-				Style: core.Style{
-					Height:     core.Pt(2),
-					FlexShrink: core.Shrink(0),
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Height:     core.Pt(2),
-						FlexShrink: core.Shrink(0),
-						Background: nsui.Alpha(colors.Text(), 0.06),
-					}
-				},
-				Children: []core.Node{
-					core.View{
-						StyleFunc: func() core.Style {
-							blocks := len(st.DocIndex.Get().Blocks)
-							top := st.TopBlock.Get()
-							p := 0.0
-							if blocks > 1 {
-								p = float64(top) / float64(blocks-1)
-							}
-							p = math.Min(1, math.Max(0, p))
-							return core.Style{
-								Height:     core.Pct(100),
-								Width:      core.Pct(float32(p * 100)),
-								Background: nsui.Alpha(colors.Text(), 0.18),
-							}
-						},
-					},
-				},
-			}
-		},
-	}
-
 	bodyArea := core.View{
 		TestID: "doc-body",
 		Style: core.Style{
@@ -239,7 +199,6 @@ func DocumentView(cx *core.Scope, st *AppState) core.Node {
 			readOnlyBanner,
 			externalBanner,
 			FindBar(cx, st),
-			readingProgress,
 			bodyArea,
 			StatusBar(cx, st),
 			core.Show{

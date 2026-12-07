@@ -1,4 +1,4 @@
-// Command AimiMD is a local-first Markdown reader and editor built with NSGo v0.4.1.
+// Command AimiMD is a local-first Markdown reader and editor built with NSGo v0.5.0.
 package main
 
 import (
@@ -342,4 +342,7 @@ func main() {
 		nsgo.WindowMaterial(core.WindowMaterialAcrylic),
 		nsgo.InstanceKey("dev.nsgo.aimimd"),
 	)
+	// 0.5.0's nsgo.WindowTitleBar launch option does not reach the Windows
+	// main window (surface config keeps TitleBarDefault, verified by probe),
+	// so the hidden title bar is still applied at runtime in ui.Shell.
 }
